@@ -16,6 +16,7 @@
 </script>
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
 <style type="text/css">
@@ -109,7 +110,7 @@
         <div><label class="lbl">Password (min. 6 karakter)</label><input type="password" id="su-password" class="inp" minlength="6" required></div>
         <button type="submit" class="btn btn-primary w-full py-3.5"><i class="fas fa-user-shield"></i> Buat Admin</button>
       </form>
-      <p class="mt-6 text-xs text-slate-400">Ver 3.1 · Firebase Edition</p>
+      <p class="mt-6 text-xs text-slate-400">Ver 3.2 · Firebase Edition</p>
     </div>
   </div>
 </div>
@@ -579,6 +580,7 @@ function renderDaftarServis() {
         <div class="text-xs text-slate-500">Biaya <b class="text-slate-800">${formatRp(Number(s.biayaAkhir) > 0 ? s.biayaAkhir : s.estimasi)}</b> · Dibayar <b class="text-emerald-600">${formatRp(s.totalDibayar)}</b></div>
         <div class="flex gap-1.5">
           <button onclick="openUpdateStatus('${esc(s.id)}')" class="icon-btn bg-amber-100 text-amber-700 hover:bg-amber-200" title="Edit Servis"><i class="fas fa-pen"></i></button>
+          <button onclick="bagikanNota('${esc(s.id)}')" class="icon-btn bg-emerald-100 text-emerald-700 hover:bg-emerald-200" title="Bagikan Nota (gambar)"><i class="fas fa-share-nodes"></i></button>
           <button onclick="cetakNota('${esc(s.id)}')" class="icon-btn bg-slate-900 text-white hover:bg-slate-700" title="Cetak Nota"><i class="fas fa-print"></i></button>
           ${isAdmin() ? `<button onclick="hapusServisConfirm('${esc(s.id)}')" class="icon-btn bg-red-100 text-red-600 hover:bg-red-200" title="Hapus"><i class="fas fa-trash"></i></button>` : ''}
         </div>
@@ -944,8 +946,8 @@ async function hapusKeuanganConfirm(id) {
 // ================= CETAK NOTA =================
 function cetakNotaForm(id, d) { executeCetak({ id, tgl: d.tanggal, pelanggan: d.pelanggan, wa: d.wa, perangkat: d.perangkat, model: d.model, keluhan: d.keluhan, estimasi: d.estimasi, biayaAkhir: 0, status: 'Antrean', totalDibayar: d.dp || 0 }); }
 function cetakNota(id) { const d = cacheServis.find(x => x.id === id); if (d) executeCetak(d); }
-function executeCetak(data) {
-  const pa = document.getElementById('print-area');
+// Membuat isi HTML nota (dipakai untuk cetak dan untuk bagikan sebagai gambar)
+function buildNotaHTML(data) {
   const total = Number(data.biayaAkhir) > 0 ? Number(data.biayaAkhir) : Number(data.estimasi);
   const dibayar = Number(data.totalDibayar) || 0;
   const sisa = total - dibayar;
@@ -953,7 +955,7 @@ function executeCetak(data) {
   const labelBiaya = selesai ? 'TOTAL BIAYA' : 'ESTIMASI';
   const statusTxt = (sisa <= 0 && selesai) ? 'LUNAS - TERIMA KASIH' : (dibayar > 0 ? 'BELUM LUNAS' : 'Tanda Terima Servis');
   const logo = appSettings.logo ? `<img src="${appSettings.logo}" style="max-height:75px;object-fit:contain;">` : '';
-  pa.innerHTML = `
+  return `
     <div style="font-family:'Montserrat',sans-serif;color:#000;width:100%;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px dashed black;padding-bottom:15px;margin-bottom:12px;">
         <div style="flex-grow:1;text-align:left;">
@@ -984,8 +986,42 @@ function executeCetak(data) {
         <div style="font-size:11px;color:#555;white-space:pre-line;line-height:1.5;">${esc(appSettings.tnc)}</div>
       </div>
     </div>`;
+}
+function executeCetak(data) {
+  const pa = document.getElementById('print-area');
+  pa.innerHTML = buildNotaHTML(data);
   pa.classList.remove('hide');
   setTimeout(() => { window.print(); setTimeout(() => pa.classList.add('hide'), 1000); }, 300);
+}
+
+// Bagikan nota sebagai gambar PNG (WhatsApp, dll). Jika browser tidak mendukung menu bagikan, gambar diunduh.
+async function bagikanNota(id) {
+  const d = cacheServis.find(x => x.id === id); if (!d) return;
+  if (typeof html2canvas === 'undefined') { showToast('Pustaka gambar belum termuat. Periksa koneksi internet.', true); return; }
+  showLoading('Membuat gambar nota...');
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:400px;padding:20px;background:#fff;color:#000;';
+  holder.innerHTML = buildNotaHTML(d);
+  document.body.appendChild(holder);
+  try {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const canvas = await html2canvas(holder, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    if (!blob) throw new Error('Gagal membuat gambar.');
+    const file = new File([blob], `Nota-${d.id}.png`, { type: 'image/png' });
+    hideLoading();
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: `Nota ${d.id}`, text: `Nota servis ${d.id} - ${d.pelanggan}` }); }
+      catch (e) { if (e.name !== 'AbortError') throw e; }
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      showToast('Gambar nota diunduh. Kirim manual lewat WhatsApp.');
+    }
+  } catch (err) { console.error(err); showToast(errMsg(err), true); }
+  finally { holder.remove(); hideLoading(); }
 }
 
 // Ekspos fungsi untuk atribut onclick/onsubmit di HTML
@@ -993,7 +1029,7 @@ Object.assign(window, {
   handleLogin, handleSetupAdmin, doLogout, loadView, hideLoading, filterServis, setStatusFilter,
   openUpdateStatus, closeModal, submitUpdateStatus, submitServisBaru, submitKeuangan, submitPengaturanToko,
   openUserModal, closeUserModal, submitUserBaru, hapusUserConfirm, importDariSheets,
-  closeConfirmModal, hapusServisConfirm, hapusKeuanganConfirm, cetakNota
+  closeConfirmModal, hapusServisConfirm, hapusKeuanganConfirm, cetakNota, bagikanNota
 });
 </script>
 </body>
