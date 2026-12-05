@@ -66,7 +66,7 @@
   @media print {
     @page { size: A6 portrait; margin: 0; }
     body { margin: 0; padding: 0; background: #fff !important; }
-    #login-screen, #app-screen, #loading-screen, #toast, #modal-status, #modal-confirm, #modal-user { display: none !important; }
+    #login-screen, #app-screen, #loading-screen, #toast, #modal-status, #modal-confirm, #modal-user, #modal-share { display: none !important; }
     #print-area { display: block !important; position: absolute; left: 0; top: 0; width: 105mm; padding: 4mm; color: #000; background: #fff; font-family: 'Montserrat', sans-serif !important; }
     #print-area * { visibility: visible !important; color: #000 !important; }
   }
@@ -110,7 +110,7 @@
         <div><label class="lbl">Password (min. 6 karakter)</label><input type="password" id="su-password" class="inp" minlength="6" required></div>
         <button type="submit" class="btn btn-primary w-full py-3.5"><i class="fas fa-user-shield"></i> Buat Admin</button>
       </form>
-      <p class="mt-6 text-xs text-slate-400">Ver 3.2 · Firebase Edition</p>
+      <p class="mt-6 text-xs text-slate-400">Ver 3.3 · Firebase Edition</p>
     </div>
   </div>
 </div>
@@ -236,6 +236,23 @@
     <div class="flex gap-3">
       <button onclick="closeConfirmModal(false)" class="btn btn-ghost flex-1 py-3">Batal</button>
       <button onclick="closeConfirmModal(true)" class="btn btn-danger flex-1 py-3">Ya, Hapus</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL BAGIKAN NOTA -->
+<div id="modal-share" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[65] hidden flex items-center justify-center p-4">
+  <div class="modal-card bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden max-h-[92vh] overflow-y-auto">
+    <div class="bg-gradient-to-r from-emerald-500 to-green-600 p-5 flex justify-between items-center text-white sticky top-0 z-10">
+      <h3 class="font-extrabold"><i class="fab fa-whatsapp mr-2"></i>Bagikan Nota</h3>
+      <button onclick="closeShareModal()" class="w-8 h-8 rounded-lg bg-white/20 hover:bg-white/30"><i class="fas fa-xmark"></i></button>
+    </div>
+    <div class="p-5 space-y-3">
+      <div class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50"><img id="share-img" class="w-full" alt="Nota"></div>
+      <button onclick="shareNotaFile()" class="btn btn-primary w-full"><i class="fas fa-share-nodes"></i> Bagikan ke WhatsApp / Aplikasi Lain</button>
+      <button onclick="chatPelangganWA()" class="btn w-full bg-emerald-500 text-white hover:bg-emerald-600"><i class="fab fa-whatsapp"></i> Chat WhatsApp Pelanggan</button>
+      <button onclick="unduhNota()" class="btn btn-ghost w-full"><i class="fas fa-download"></i> Unduh Gambar</button>
+      <p class="text-[11px] text-slate-400 leading-relaxed">Tombol "Chat WhatsApp Pelanggan" membuka chat ke nomor pelanggan dan menyalin gambar nota. Di chat, tekan tahan lalu <b>Tempel</b>. Jika tidak bisa, gunakan Unduh Gambar lalu lampirkan manual.</p>
     </div>
   </div>
 </div>
@@ -994,7 +1011,10 @@ function executeCetak(data) {
   setTimeout(() => { window.print(); setTimeout(() => pa.classList.add('hide'), 1000); }, 300);
 }
 
-// Bagikan nota sebagai gambar PNG (WhatsApp, dll). Jika browser tidak mendukung menu bagikan, gambar diunduh.
+// ----- BAGIKAN NOTA SEBAGAI GAMBAR -----
+let shareState = { blob: null, file: null, url: '', data: null };
+
+// Langkah 1: buat gambar nota lalu tampilkan pratinjau (tombol bagikan ditekan setelahnya agar lolos izin browser)
 async function bagikanNota(id) {
   const d = cacheServis.find(x => x.id === id); if (!d) return;
   if (typeof html2canvas === 'undefined') { showToast('Pustaka gambar belum termuat. Periksa koneksi internet.', true); return; }
@@ -1008,20 +1028,50 @@ async function bagikanNota(id) {
     const canvas = await html2canvas(holder, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
     const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
     if (!blob) throw new Error('Gagal membuat gambar.');
-    const file = new File([blob], `Nota-${d.id}.png`, { type: 'image/png' });
-    hideLoading();
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: `Nota ${d.id}`, text: `Nota servis ${d.id} - ${d.pelanggan}` }); }
-      catch (e) { if (e.name !== 'AbortError') throw e; }
-    } else {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = file.name;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      showToast('Gambar nota diunduh. Kirim manual lewat WhatsApp.');
-    }
+    if (shareState.url) URL.revokeObjectURL(shareState.url);
+    shareState = { blob, file: new File([blob], `Nota-${d.id}.png`, { type: 'image/png' }), url: URL.createObjectURL(blob), data: d };
+    document.getElementById('share-img').src = shareState.url;
+    document.getElementById('modal-share').classList.remove('hidden');
+    document.body.classList.add('modal-open');
   } catch (err) { console.error(err); showToast(errMsg(err), true); }
   finally { holder.remove(); hideLoading(); }
+}
+function closeShareModal() {
+  document.getElementById('modal-share').classList.add('hidden');
+  document.body.classList.remove('modal-open');
+}
+// Langkah 2a: menu bagikan bawaan HP (pilih WhatsApp) - gambar langsung terlampir
+async function shareNotaFile() {
+  const { file, data } = shareState; if (!file) return;
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: `Nota ${data.id}`, text: `Nota servis ${data.id} - ${data.pelanggan}` }); }
+    catch (e) { if (e.name !== 'AbortError') { console.error(e); showToast('Gagal membuka menu bagikan. Gunakan Unduh Gambar.', true); } }
+  } else {
+    showToast('Perangkat ini tidak mendukung bagikan gambar langsung. Gunakan tombol lain.', true);
+  }
+}
+// Langkah 2b: buka chat WhatsApp pelanggan + salin gambar ke clipboard untuk ditempel
+function chatPelangganWA() {
+  const { blob, data } = shareState; if (!blob) return;
+  const num = String(data.wa || '').replace(/\D/g, '').replace(/^0/, '62');
+  const teks = `Halo ${data.pelanggan}, berikut nota servis ${data.id} (${data.perangkat} ${data.model}).`;
+  let copied = false;
+  try {
+    if (navigator.clipboard && window.ClipboardItem) {
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).catch(() => {});
+      copied = true;
+    }
+  } catch (_) {}
+  window.open(`https://wa.me/${num}?text=${encodeURIComponent(teks)}`, '_blank');
+  showToast(copied ? 'Gambar disalin. Tempel (paste) di chat WhatsApp.' : 'Chat dibuka. Lampirkan gambar dari hasil Unduh.');
+}
+// Langkah 2c: unduh gambar
+function unduhNota() {
+  const { file, url } = shareState; if (!file) return;
+  const a = document.createElement('a');
+  a.href = url; a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  showToast('Gambar nota diunduh.');
 }
 
 // Ekspos fungsi untuk atribut onclick/onsubmit di HTML
@@ -1029,7 +1079,7 @@ Object.assign(window, {
   handleLogin, handleSetupAdmin, doLogout, loadView, hideLoading, filterServis, setStatusFilter,
   openUpdateStatus, closeModal, submitUpdateStatus, submitServisBaru, submitKeuangan, submitPengaturanToko,
   openUserModal, closeUserModal, submitUserBaru, hapusUserConfirm, importDariSheets,
-  closeConfirmModal, hapusServisConfirm, hapusKeuanganConfirm, cetakNota, bagikanNota
+  closeConfirmModal, hapusServisConfirm, hapusKeuanganConfirm, cetakNota, bagikanNota, closeShareModal, shareNotaFile, chatPelangganWA, unduhNota
 });
 </script>
 </body>
