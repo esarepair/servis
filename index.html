@@ -484,8 +484,8 @@ function renderDashboard() {
   });
   const stat = (icon, grad, label, val) => `
     <div class="card p-5 flex items-center gap-4 fade-in">
-      <div class="w-14 h-14 rounded-2xl ${grad} flex items-center justify-center text-white text-xl shadow-lg"><i class="fas ${icon}"></i></div>
-      <div class="min-w-0"><p class="text-xs font-bold text-slate-400 uppercase tracking-wide">${label}</p><h3 class="text-2xl font-extrabold text-slate-800 truncate">${val}</h3></div>
+      <div class="w-14 h-14 flex-shrink-0 rounded-2xl ${grad} flex items-center justify-center text-white text-xl shadow-lg"><i class="fas ${icon}"></i></div>
+      <div class="min-w-0"><p class="text-xs font-bold text-slate-400 uppercase tracking-wide">${label}</p><h3 class="text-xl sm:text-2xl font-extrabold text-slate-800 break-words">${val}</h3></div>
     </div>`;
   document.getElementById('content-area').innerHTML = `
     <div class="mb-6 fade-in"><h2 class="text-2xl md:text-3xl font-extrabold text-slate-800">Halo, ${esc(currentUser.username)} 👋</h2><p class="text-slate-500 text-sm">Ringkasan aktivitas servis hari ini.</p></div>
@@ -493,7 +493,7 @@ function renderDashboard() {
       ${stat('fa-hourglass-half','bg-gradient-to-br from-amber-400 to-orange-500','Antrean / Dikerjakan',antrean)}
       ${stat('fa-box-open','bg-gradient-to-br from-sky-400 to-blue-600','Siap Diambil',siap)}
       ${stat('fa-circle-check','bg-gradient-to-br from-emerald-400 to-green-600','Selesai Bulan Ini',selesai)}
-      ${isAdmin() ? stat('fa-sack-dollar','bg-gradient-to-br from-brand-500 to-purple-600','Total Saldo Aktif',formatRp(saldo)) : ''}
+      ${isAdmin() ? stat('fa-wallet','bg-gradient-to-br from-brand-500 to-purple-600','Total Saldo Aktif',formatRp(saldo)) : ''}
     </div>
     ${isAdmin() ? `<div class="card p-6 fade-in"><h3 class="font-extrabold text-slate-800 mb-4">Grafik Pemasukan & Pengeluaran</h3><div style="height:300px;width:100%"><canvas id="financeChart"></canvas></div></div>` : ''}`;
   if (isAdmin()) renderChart(chart);
@@ -689,6 +689,11 @@ async function submitUpdateStatus(e) {
 }
 
 // ================= KEUANGAN =================
+// Pembagi rata-rata harian: bulan berjalan = sampai hari ini, bulan lain = jumlah hari sebulan
+function jumlahHari(k) {
+  const [y, m] = k.split('-').map(Number);
+  return k === monthKey(nowLocal()) ? new Date().getDate() : new Date(y, m, 0).getDate();
+}
 function renderKeuangan() {
   const rekap = {};
   cacheKeuangan.forEach(k => {
@@ -696,7 +701,9 @@ function renderKeuangan() {
     rekap[mk] = rekap[mk] || { masuk: 0, keluar: 0 };
     rekap[mk][k.jenis === 'Masuk' ? 'masuk' : 'keluar'] += Number(k.nominal) || 0;
   });
-  const arr = Object.keys(rekap).sort().reverse().map(k => ({ bulan: formatBulanNama(k), ...rekap[k], laba: rekap[k].masuk - rekap[k].keluar }));
+  const arr = Object.keys(rekap).sort().reverse().map(k => ({ bulan: formatBulanNama(k), ...rekap[k], laba: rekap[k].masuk - rekap[k].keluar, rata: Math.round(rekap[k].masuk / jumlahHari(k)) }));
+  // Rata-rata pemasukan per bulan (hanya bulan yang punya transaksi)
+  const rataBulanan = arr.length ? Math.round(arr.reduce((t, r) => t + r.masuk, 0) / arr.length) : 0;
 
   // Rekap versi HP: kartu bertumpuk (tidak perlu digeser)
   const rekapCards = arr.length === 0
@@ -705,6 +712,7 @@ function renderKeuangan() {
       <div class="px-5 py-4 border-t border-slate-100">
         <div class="font-extrabold text-slate-800 mb-2">${r.bulan}</div>
         <div class="flex justify-between text-sm py-0.5"><span class="text-slate-500">Pemasukan</span><span class="font-semibold text-emerald-600">${formatRp(r.masuk)}</span></div>
+        <div class="flex justify-between text-sm py-0.5"><span class="text-slate-500">Rata-rata / Hari</span><span class="font-semibold text-sky-600">${formatRp(r.rata)}</span></div>
         <div class="flex justify-between text-sm py-0.5"><span class="text-slate-500">Pengeluaran</span><span class="font-semibold text-rose-500">${formatRp(r.keluar)}</span></div>
         <div class="flex justify-between text-sm pt-1.5 mt-1 border-t border-dashed border-slate-200"><span class="font-bold text-slate-700">Laba Bersih</span><span class="font-extrabold ${r.laba >= 0 ? 'text-brand-600' : 'text-red-600'}">${formatRp(r.laba)}</span></div>
       </div>`).join('');
@@ -712,9 +720,9 @@ function renderKeuangan() {
   // Rekap versi layar lebar: tabel penuh tanpa scroll horizontal
   const rekapTable = `
     <table class="w-full table-fixed text-left text-sm">
-      <thead><tr class="bg-slate-50 text-xs uppercase text-slate-500"><th class="p-3 pl-5 w-1/4">Bulan</th><th class="p-3 text-right">Pemasukan</th><th class="p-3 text-right">Pengeluaran</th><th class="p-3 pr-5 text-right">Laba Bersih</th></tr></thead>
-      <tbody>${arr.length === 0 ? '<tr><td colspan="4" class="p-6 text-center text-slate-400">Belum ada data bulanan</td></tr>' : arr.map(r => `
-        <tr class="border-t border-slate-100 font-semibold"><td class="p-3 pl-5">${r.bulan}</td><td class="p-3 text-right text-emerald-600">${formatRp(r.masuk)}</td><td class="p-3 text-right text-rose-500">${formatRp(r.keluar)}</td>
+      <thead><tr class="bg-slate-50 text-xs uppercase text-slate-500"><th class="p-3 pl-5 w-1/4">Bulan</th><th class="p-3 text-right">Pemasukan</th><th class="p-3 text-right">Rata-rata / Hari</th><th class="p-3 text-right">Pengeluaran</th><th class="p-3 pr-5 text-right">Laba Bersih</th></tr></thead>
+      <tbody>${arr.length === 0 ? '<tr><td colspan="5" class="p-6 text-center text-slate-400">Belum ada data bulanan</td></tr>' : arr.map(r => `
+        <tr class="border-t border-slate-100 font-semibold"><td class="p-3 pl-5">${r.bulan}</td><td class="p-3 text-right text-emerald-600">${formatRp(r.masuk)}</td><td class="p-3 text-right text-sky-600">${formatRp(r.rata)}</td><td class="p-3 text-right text-rose-500">${formatRp(r.keluar)}</td>
         <td class="p-3 pr-5 text-right font-extrabold ${r.laba >= 0 ? 'text-brand-600' : 'text-red-600'}">${formatRp(r.laba)}</td></tr>`).join('')}
       </tbody></table>`;
 
@@ -723,6 +731,10 @@ function renderKeuangan() {
     ${isAdmin() ? `
     <div class="card overflow-hidden mb-6 fade-in">
       <div class="p-5 font-extrabold flex items-center gap-2"><i class="fas fa-chart-pie text-brand-600"></i> Rekap Laba / Rugi Bulanan</div>
+      <div class="mx-5 mb-4 p-4 rounded-2xl bg-brand-50 flex items-center gap-3">
+        <div class="w-11 h-11 flex-shrink-0 rounded-xl bg-brand-600 text-white flex items-center justify-center"><i class="fas fa-chart-line"></i></div>
+        <div><div class="text-xs font-bold text-slate-500 uppercase">Rata-rata Pendapatan / Bulan</div><div class="text-xl font-extrabold text-brand-700">${formatRp(rataBulanan)}</div></div>
+      </div>
       <div class="md:hidden">${rekapCards}</div>
       <div class="hidden md:block">${rekapTable}</div>
     </div>
@@ -1040,30 +1052,38 @@ function closeShareModal() {
   document.getElementById('modal-share').classList.add('hidden');
   document.body.classList.remove('modal-open');
 }
-// Langkah 2a: menu bagikan bawaan HP (pilih WhatsApp) - gambar langsung terlampir
+// Langkah 2a: menu bagikan bawaan HP (pilih WhatsApp) - gambar terlampir
 async function shareNotaFile() {
-  const { file, data } = shareState; if (!file) return;
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: `Nota ${data.id}`, text: `Nota servis ${data.id} - ${data.pelanggan}` }); }
-    catch (e) { if (e.name !== 'AbortError') { console.error(e); showToast('Gagal membuka menu bagikan. Gunakan Unduh Gambar.', true); } }
-  } else {
-    showToast('Perangkat ini tidak mendukung bagikan gambar langsung. Gunakan tombol lain.', true);
+  const { file } = shareState; if (!file) return;
+  // Hanya kirim file: tambahan title/text membuat sebagian HP gagal melampirkan gambar
+  if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; }
+    catch (e) { if (e.name === 'AbortError') return; console.error(e); }
   }
+  // Cadangan jika browser tidak mendukung: unduh gambar lalu buka chat
+  unduhNota();
+  bukaChatWA('Gambar diunduh. Di chat, tekan ikon lampiran lalu pilih gambar nota.');
 }
-// Langkah 2b: buka chat WhatsApp pelanggan + salin gambar ke clipboard untuk ditempel
-function chatPelangganWA() {
-  const { blob, data } = shareState; if (!blob) return;
-  const num = String(data.wa || '').replace(/\D/g, '').replace(/^0/, '62');
+function bukaChatWA(pesan) {
+  const { data } = shareState; if (!data) return;
+  const num = String(data.wa || '').replace(/\D/g, '').replace(/^0/, '62').replace(/^8/, '628');
   const teks = `Halo ${data.pelanggan}, berikut nota servis ${data.id} (${data.perangkat} ${data.model}).`;
+  const url = `https://wa.me/${num}?text=${encodeURIComponent(teks)}`;
+  showToast(pesan);
+  if (!window.open(url, '_blank')) window.location.href = url; // popup diblokir
+}
+// Langkah 2b: salin gambar DULU (harus selesai sebelum pindah ke WhatsApp), lalu buka chat
+async function chatPelangganWA() {
+  const { blob } = shareState; if (!blob) return;
   let copied = false;
   try {
     if (navigator.clipboard && window.ClipboardItem) {
-      navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).catch(() => {});
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
       copied = true;
     }
-  } catch (_) {}
-  window.open(`https://wa.me/${num}?text=${encodeURIComponent(teks)}`, '_blank');
-  showToast(copied ? 'Gambar disalin. Tempel (paste) di chat WhatsApp.' : 'Chat dibuka. Lampirkan gambar dari hasil Unduh.');
+  } catch (e) { console.warn(e); }
+  if (!copied) unduhNota();
+  bukaChatWA(copied ? 'Gambar disalin. Tempel (paste) di chat WhatsApp.' : 'Gambar diunduh. Lampirkan manual di chat.');
 }
 // Langkah 2c: unduh gambar
 function unduhNota() {
