@@ -252,7 +252,7 @@
       <button onclick="shareNotaFile()" class="btn btn-primary w-full"><i class="fas fa-share-nodes"></i> Bagikan ke WhatsApp / Aplikasi Lain</button>
       <button onclick="chatPelangganWA()" class="btn w-full bg-emerald-500 text-white hover:bg-emerald-600"><i class="fab fa-whatsapp"></i> Chat WhatsApp Pelanggan</button>
       <button onclick="unduhNota()" class="btn btn-ghost w-full"><i class="fas fa-download"></i> Unduh Gambar</button>
-      <p class="text-[11px] text-slate-400 leading-relaxed">Tombol "Chat WhatsApp Pelanggan" membuka chat ke nomor pelanggan dan menyalin gambar nota. Di chat, tekan tahan lalu <b>Tempel</b>. Jika tidak bisa, gunakan Unduh Gambar lalu lampirkan manual.</p>
+      <p class="text-[11px] text-slate-400 leading-relaxed">Tombol "Chat WhatsApp Pelanggan" membuka chat ke nomor pelanggan dan mencoba menyalin gambar nota. Di chat, tekan tahan lalu <b>Tempel</b>. Jika tidak bisa, gunakan Unduh Gambar lalu lampirkan manual.</p>
     </div>
   </div>
 </div>
@@ -701,9 +701,9 @@ function renderKeuangan() {
     rekap[mk] = rekap[mk] || { masuk: 0, keluar: 0 };
     rekap[mk][k.jenis === 'Masuk' ? 'masuk' : 'keluar'] += Number(k.nominal) || 0;
   });
-  const arr = Object.keys(rekap).sort().reverse().map(k => ({ bulan: formatBulanNama(k), ...rekap[k], laba: rekap[k].masuk - rekap[k].keluar, rata: Math.round(rekap[k].masuk / jumlahHari(k)) }));
-  // Rata-rata pemasukan per bulan (hanya bulan yang punya transaksi)
-  const rataBulanan = arr.length ? Math.round(arr.reduce((t, r) => t + r.masuk, 0) / arr.length) : 0;
+  const arr = Object.keys(rekap).sort().reverse().map(k => ({ bulan: formatBulanNama(k), ...rekap[k], laba: rekap[k].masuk - rekap[k].keluar, rata: Math.round((rekap[k].masuk - rekap[k].keluar) / jumlahHari(k)) }));
+  // Rata-rata laba bersih per bulan (hanya bulan yang punya transaksi)
+  const rataBulanan = arr.length ? Math.round(arr.reduce((t, r) => t + r.laba, 0) / arr.length) : 0;
 
   // Rekap versi HP: kartu bertumpuk (tidak perlu digeser)
   const rekapCards = arr.length === 0
@@ -712,7 +712,7 @@ function renderKeuangan() {
       <div class="px-5 py-4 border-t border-slate-100">
         <div class="font-extrabold text-slate-800 mb-2">${r.bulan}</div>
         <div class="flex justify-between text-sm py-0.5"><span class="text-slate-500">Pemasukan</span><span class="font-semibold text-emerald-600">${formatRp(r.masuk)}</span></div>
-        <div class="flex justify-between text-sm py-0.5"><span class="text-slate-500">Rata-rata / Hari</span><span class="font-semibold text-sky-600">${formatRp(r.rata)}</span></div>
+        <div class="flex justify-between text-sm py-0.5"><span class="text-slate-500">Rata-rata Laba / Hari</span><span class="font-semibold ${r.rata >= 0 ? 'text-sky-600' : 'text-red-600'}">${formatRp(r.rata)}</span></div>
         <div class="flex justify-between text-sm py-0.5"><span class="text-slate-500">Pengeluaran</span><span class="font-semibold text-rose-500">${formatRp(r.keluar)}</span></div>
         <div class="flex justify-between text-sm pt-1.5 mt-1 border-t border-dashed border-slate-200"><span class="font-bold text-slate-700">Laba Bersih</span><span class="font-extrabold ${r.laba >= 0 ? 'text-brand-600' : 'text-red-600'}">${formatRp(r.laba)}</span></div>
       </div>`).join('');
@@ -720,10 +720,10 @@ function renderKeuangan() {
   // Rekap versi layar lebar: tabel penuh tanpa scroll horizontal
   const rekapTable = `
     <table class="w-full table-fixed text-left text-sm">
-      <thead><tr class="bg-slate-50 text-xs uppercase text-slate-500"><th class="p-3 pl-5 w-1/4">Bulan</th><th class="p-3 text-right">Pemasukan</th><th class="p-3 text-right">Rata-rata / Hari</th><th class="p-3 text-right">Pengeluaran</th><th class="p-3 pr-5 text-right">Laba Bersih</th></tr></thead>
+      <thead><tr class="bg-slate-50 text-xs uppercase text-slate-500"><th class="p-3 pl-5 w-1/4">Bulan</th><th class="p-3 text-right">Pemasukan</th><th class="p-3 text-right">Pengeluaran</th><th class="p-3 text-right">Laba Bersih</th><th class="p-3 pr-5 text-right">Rata-rata Laba / Hari</th></tr></thead>
       <tbody>${arr.length === 0 ? '<tr><td colspan="5" class="p-6 text-center text-slate-400">Belum ada data bulanan</td></tr>' : arr.map(r => `
-        <tr class="border-t border-slate-100 font-semibold"><td class="p-3 pl-5">${r.bulan}</td><td class="p-3 text-right text-emerald-600">${formatRp(r.masuk)}</td><td class="p-3 text-right text-sky-600">${formatRp(r.rata)}</td><td class="p-3 text-right text-rose-500">${formatRp(r.keluar)}</td>
-        <td class="p-3 pr-5 text-right font-extrabold ${r.laba >= 0 ? 'text-brand-600' : 'text-red-600'}">${formatRp(r.laba)}</td></tr>`).join('')}
+        <tr class="border-t border-slate-100 font-semibold"><td class="p-3 pl-5">${r.bulan}</td><td class="p-3 text-right text-emerald-600">${formatRp(r.masuk)}</td><td class="p-3 text-right text-rose-500">${formatRp(r.keluar)}</td>
+        <td class="p-3 text-right font-extrabold ${r.laba >= 0 ? 'text-brand-600' : 'text-red-600'}">${formatRp(r.laba)}</td><td class="p-3 pr-5 text-right ${r.rata >= 0 ? 'text-sky-600' : 'text-red-600'}">${formatRp(r.rata)}</td></tr>`).join('')}
       </tbody></table>`;
 
   document.getElementById('content-area').innerHTML = `
@@ -733,7 +733,7 @@ function renderKeuangan() {
       <div class="p-5 font-extrabold flex items-center gap-2"><i class="fas fa-chart-pie text-brand-600"></i> Rekap Laba / Rugi Bulanan</div>
       <div class="mx-5 mb-4 p-4 rounded-2xl bg-brand-50 flex items-center gap-3">
         <div class="w-11 h-11 flex-shrink-0 rounded-xl bg-brand-600 text-white flex items-center justify-center"><i class="fas fa-chart-line"></i></div>
-        <div><div class="text-xs font-bold text-slate-500 uppercase">Rata-rata Pendapatan / Bulan</div><div class="text-xl font-extrabold text-brand-700">${formatRp(rataBulanan)}</div></div>
+        <div><div class="text-xs font-bold text-slate-500 uppercase">Rata-rata Laba Bersih / Bulan</div><div class="text-xl font-extrabold ${rataBulanan >= 0 ? 'text-brand-700' : 'text-red-600'}">${formatRp(rataBulanan)}</div></div>
       </div>
       <div class="md:hidden">${rekapCards}</div>
       <div class="hidden md:block">${rekapTable}</div>
@@ -1060,9 +1060,8 @@ async function shareNotaFile() {
     try { await navigator.share({ files: [file] }); return; }
     catch (e) { if (e.name === 'AbortError') return; console.error(e); }
   }
-  // Cadangan jika browser tidak mendukung: unduh gambar lalu buka chat
-  unduhNota();
-  bukaChatWA('Gambar diunduh. Di chat, tekan ikon lampiran lalu pilih gambar nota.');
+  // Jangan unduh otomatis: di HP itu membuka penampil gambar dan bentrok dengan WhatsApp
+  showToast('Browser ini tidak bisa membagikan gambar. Buka aplikasi di Chrome, atau pakai Unduh Gambar.', true);
 }
 function bukaChatWA(pesan) {
   const { data } = shareState; if (!data) return;
@@ -1082,8 +1081,7 @@ async function chatPelangganWA() {
       copied = true;
     }
   } catch (e) { console.warn(e); }
-  if (!copied) unduhNota();
-  bukaChatWA(copied ? 'Gambar disalin. Tempel (paste) di chat WhatsApp.' : 'Gambar diunduh. Lampirkan manual di chat.');
+  bukaChatWA(copied ? 'Gambar disalin. Tempel (paste) di chat WhatsApp.' : 'Chat dibuka. Gambar belum tersalin: unduh dulu, lalu lampirkan.');
 }
 // Langkah 2c: unduh gambar
 function unduhNota() {
