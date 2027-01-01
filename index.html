@@ -389,7 +389,7 @@ const toInputDate = (s) => { const d = parseDate(s); return d ? `${d.getFullYear
 const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Ags','Sep','Okt','Nov','Des'];
 const MONTHS_FULL = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const formatTanggalUI = (s) => { const d = parseDate(s); if (!d) return s ? String(s).substring(0,16) : '-'; return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-const formatTanggalCetak = (s) => { const d = parseDate(s); if (!d) return s ? String(s).substring(0,16) : '-'; return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const formatTanggalCetak = (s) => { const d = parseDate(s); if (!d) return s ? String(s).substring(0,10) : '-'; return `${pad(d.getDate())}-${pad(d.getMonth()+1)}-${d.getFullYear()}`; };
 const monthKey = (s) => { const d = parseDate(s); return d ? `${d.getFullYear()}-${pad(d.getMonth()+1)}` : null; };
 const formatBulanNama = (k) => { const p = k.split('-'); return p.length === 2 ? `${MONTHS_FULL[parseInt(p[1])-1]} ${p[0]}` : k; };
 const isAdmin = () => currentUser && currentUser.role === 'Admin';
@@ -1129,31 +1129,29 @@ function buildNotaHTML(data) {
   const sisa = Math.max(total - dibayar, 0);
   const selesai = data.status === 'Selesai' || data.status === 'Diambil';
   const judul = selesai ? 'NOTA SERVIS' : 'TANDA TERIMA SERVIS';
-  const statusTxt = data.status === 'Batal' ? 'DIBATALKAN' : (selesai && sisa <= 0) ? 'LUNAS' : (dibayar > 0 || selesai) ? 'BELUM LUNAS' : 'BELUM DIBAYAR';
-  const logo = appSettings.logo ? `<td style="width:62px;vertical-align:middle;padding:0 10px 0 0;"><img src="${appSettings.logo}" style="max-width:52px;max-height:52px;"></td>` : '';
+  const statusTxt = data.status === 'Batal' ? 'CANCELLED' : (sisa <= 0 && (selesai || total > 0)) ? 'PAID' : 'UNPAID';
+  const logo = appSettings.logo ? `<div style="text-align:center;margin-bottom:4px;"><img src="${appSettings.logo}" style="max-width:80px;max-height:48px;"></div>` : '';
   const tabel = 'width:100%;border-collapse:collapse;table-layout:fixed;';
   const judulBagian = (t) => `<div style="font-size:9px;font-weight:800;color:#4f46e5;margin:9px 0 3px;">${t}</div>`;
   const baris = (label, isi) => `<tr><td style="width:82px;padding:2px 0;vertical-align:top;color:#555;">${label}</td><td style="padding:2px 0;vertical-align:top;font-weight:600;word-wrap:break-word;">${isi}</td></tr>`;
   const uang = (label, nilai) => `<tr><td style="padding:3px 8px;">${label}</td><td style="padding:3px 8px;text-align:right;font-weight:600;">${nilai}</td></tr>`;
   return `
     <div style="font-family:'Montserrat',sans-serif;color:#111;width:100%;font-size:11px;line-height:1.4;">
-      <table style="width:100%;border-collapse:collapse;"><tr>
+      <div style="text-align:center;">
         ${logo}
-        <td style="vertical-align:middle;">
-          <div style="font-size:20px;font-weight:800;color:#1e1b4b;line-height:1.2;">${esc(appSettings.nama_toko)}</div>
-          <div style="font-size:10px;color:#444;">${esc(appSettings.subtitle)}</div>
-          <div style="font-size:10px;color:#444;">Telp/WA: ${esc(appSettings.wa)}</div>
-        </td>
-      </tr></table>
+        <div style="font-size:20px;font-weight:800;color:#1e1b4b;line-height:1.2;">${esc(appSettings.nama_toko)}</div>
+        <div style="font-size:10px;color:#444;">${esc(appSettings.subtitle)}</div>
+        <div style="font-size:10px;color:#444;">Telp/WA: ${esc(appSettings.wa)}</div>
+      </div>
       <div style="border-top:3px solid #000;border-bottom:1px solid #000;height:3px;margin:8px 0;"></div>
 
+      <div style="text-align:center;font-size:13px;font-weight:800;margin-bottom:6px;">${judul}</div>
       <table style="${tabel}"><tr>
-        <td style="vertical-align:top;">
-          <div style="font-size:12px;font-weight:800;">${judul}</div>
-          <div style="font-size:10px;color:#555;">${formatTanggalCetak(data.tgl)}</div>
-          <div style="font-size:10px;color:#555;">Kasir: ${esc(currentUser ? currentUser.username : 'admin')}</div>
+        <td style="vertical-align:top;font-size:10px;color:#555;">
+          <div>Tanggal: ${formatTanggalCetak(data.tgl)}</div>
+          <div>Kasir: ${esc(currentUser ? currentUser.username : 'admin')}</div>
         </td>
-        <td style="vertical-align:top;text-align:right;width:42%;">
+        <td style="vertical-align:top;text-align:right;width:46%;">
           <div style="font-size:9px;color:#555;">No. Nota</div>
           <div style="font-size:12px;font-weight:800;color:#4f46e5;">${esc(data.id)}</div>
         </td>
