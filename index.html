@@ -1124,43 +1124,72 @@ function cetakNotaForm(id, d) { executeCetak({ id, tgl: d.tanggal, pelanggan: d.
 function cetakNota(id) { const d = cacheServis.find(x => x.id === id); if (d) executeCetak(d); }
 // Membuat isi HTML nota (dipakai untuk cetak dan untuk bagikan sebagai gambar)
 function buildNotaHTML(data) {
-  const total = Number(data.biayaAkhir) > 0 ? Number(data.biayaAkhir) : Number(data.estimasi);
+  const total = Number(data.biayaAkhir) > 0 ? Number(data.biayaAkhir) : Number(data.estimasi) || 0;
   const dibayar = Number(data.totalDibayar) || 0;
-  const sisa = total - dibayar;
+  const sisa = Math.max(total - dibayar, 0);
   const selesai = data.status === 'Selesai' || data.status === 'Diambil';
-  const labelBiaya = selesai ? 'TOTAL BIAYA' : 'ESTIMASI';
-  const statusTxt = (sisa <= 0 && selesai) ? 'LUNAS - TERIMA KASIH' : (dibayar > 0 ? 'BELUM LUNAS' : 'Tanda Terima Servis');
-  const logo = appSettings.logo ? `<img src="${appSettings.logo}" style="max-height:75px;object-fit:contain;">` : '';
+  const judul = selesai ? 'NOTA SERVIS' : 'TANDA TERIMA SERVIS';
+  const statusTxt = data.status === 'Batal' ? 'DIBATALKAN' : (selesai && sisa <= 0) ? 'LUNAS' : (dibayar > 0 || selesai) ? 'BELUM LUNAS' : 'BELUM DIBAYAR';
+  const logo = appSettings.logo ? `<td style="width:62px;vertical-align:middle;padding:0 10px 0 0;"><img src="${appSettings.logo}" style="max-width:52px;max-height:52px;"></td>` : '';
+  const tabel = 'width:100%;border-collapse:collapse;table-layout:fixed;';
+  const judulBagian = (t) => `<div style="font-size:9px;font-weight:800;color:#4f46e5;margin:9px 0 3px;">${t}</div>`;
+  const baris = (label, isi) => `<tr><td style="width:82px;padding:2px 0;vertical-align:top;color:#555;">${label}</td><td style="padding:2px 0;vertical-align:top;font-weight:600;word-wrap:break-word;">${isi}</td></tr>`;
+  const uang = (label, nilai) => `<tr><td style="padding:3px 8px;">${label}</td><td style="padding:3px 8px;text-align:right;font-weight:600;">${nilai}</td></tr>`;
+  const ttd = (peran, nama) => `<td style="width:50%;text-align:center;padding:0 12px;"><div>${peran}</div><div style="height:22px;border-bottom:1px solid #999;"></div><div style="padding-top:2px;font-weight:600;">${nama}</div></td>`;
   return `
-    <div style="font-family:'Montserrat',sans-serif;color:#000;width:100%;">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px dashed black;padding-bottom:15px;margin-bottom:12px;">
-        <div style="flex-grow:1;text-align:left;">
-          <h2 style="margin:0;font-size:24px;font-weight:800;">${esc(appSettings.nama_toko)}</h2>
-          <p style="margin:4px 0;font-size:13px;color:#333;">${esc(appSettings.subtitle)}</p>
-          <p style="margin:0;font-size:13px;">Telp/WA: ${esc(appSettings.wa)}</p>
-        </div>
-        ${logo ? `<div style="flex-shrink:0;margin-left:10px;">${logo}</div>` : ''}
+    <div style="font-family:'Montserrat',sans-serif;color:#111;width:100%;font-size:11px;line-height:1.4;">
+      <table style="width:100%;border-collapse:collapse;"><tr>
+        ${logo}
+        <td style="vertical-align:middle;">
+          <div style="font-size:20px;font-weight:800;color:#1e1b4b;line-height:1.2;">${esc(appSettings.nama_toko)}</div>
+          <div style="font-size:10px;color:#444;">${esc(appSettings.subtitle)}</div>
+          <div style="font-size:10px;color:#444;">Telp/WA: ${esc(appSettings.wa)}</div>
+        </td>
+      </tr></table>
+      <div style="border-top:3px solid #4f46e5;border-bottom:1px solid #4f46e5;height:3px;margin:8px 0;"></div>
+
+      <table style="${tabel}"><tr>
+        <td style="vertical-align:top;">
+          <div style="font-size:12px;font-weight:800;">${judul}</div>
+          <div style="font-size:10px;color:#555;">${formatTanggalCetak(data.tgl)}</div>
+        </td>
+        <td style="vertical-align:top;text-align:right;width:42%;">
+          <div style="font-size:9px;color:#555;">No. Nota</div>
+          <div style="font-size:12px;font-weight:800;color:#4f46e5;">${esc(data.id)}</div>
+        </td>
+      </tr></table>
+
+      ${judulBagian('PELANGGAN')}
+      <table style="${tabel}border-top:1px solid #ddd;">
+        ${baris('Nama', esc(data.pelanggan))}
+        ${baris('WhatsApp', esc(data.wa))}
+      </table>
+
+      ${judulBagian('PERANGKAT')}
+      <table style="${tabel}border-top:1px solid #ddd;">
+        ${baris('Perangkat', `${esc(data.perangkat)} ${esc(data.model)}`)}
+        ${baris('Keluhan', esc(data.keluhan))}
+        ${baris('Status', esc(data.status))}
+      </table>
+
+      ${judulBagian('RINCIAN BIAYA')}
+      <table style="${tabel}border:1px solid #c7d2fe;">
+        ${uang(selesai ? 'Total Biaya' : 'Estimasi Biaya', formatRp(total))}
+        ${uang('Telah Dibayar', formatRp(dibayar))}
+        <tr style="background:#eef2ff;font-size:13px;"><td style="padding:6px 8px;font-weight:800;border-top:1px solid #c7d2fe;">Sisa Tagihan</td><td style="padding:6px 8px;text-align:right;font-weight:800;border-top:1px solid #c7d2fe;">${formatRp(sisa)}</td></tr>
+      </table>
+      <div style="margin-top:7px;text-align:center;border:1.5px dashed #4f46e5;padding:4px;font-weight:800;font-size:12px;">${statusTxt}</div>
+
+      <table style="${tabel}margin-top:8px;font-size:10px;"><tr>
+        ${ttd('Pelanggan', esc(data.pelanggan))}
+        ${ttd('Kasir', esc(currentUser ? currentUser.username : 'admin'))}
+      </tr></table>
+
+      <div style="margin-top:8px;border-top:1px solid #ddd;padding-top:5px;">
+        <div style="font-size:9px;font-weight:800;">SYARAT & KETENTUAN</div>
+        <div style="font-size:9px;color:#555;white-space:pre-line;">${esc(appSettings.tnc)}</div>
       </div>
-      <div style="font-size:13px;margin-bottom:15px;line-height:1.6;">
-        <table style="width:100%;font-size:13px;">
-          <tr><td style="width:90px;">No.Nota</td><td>: <b>${esc(data.id)}</b></td></tr>
-          <tr><td>Tanggal</td><td>: ${formatTanggalCetak(data.tgl)}</td></tr>
-          <tr><td>Kasir</td><td>: ${esc(currentUser ? currentUser.username : 'admin')}</td></tr>
-          <tr><td>Pelanggan</td><td>: <b>${esc(data.pelanggan)}</b></td></tr>
-        </table>
-      </div>
-      <div style="border-top:1px dashed black;border-bottom:1px dashed black;padding:10px 0;margin-bottom:15px;font-size:13px;line-height:1.6;">
-        <div style="margin-bottom:6px;"><b>Device/Perangkat:</b> ${esc(data.perangkat)} ${esc(data.model)}</div>
-        <div><b>Keluhan/Kerusakan:</b> ${esc(data.keluhan)}</div>
-      </div>
-      <div style="display:flex;justify-content:space-between;font-weight:bold;font-size:16px;margin-bottom:8px;"><span>${labelBiaya}</span><span>${formatRp(total)}</span></div>
-      ${dibayar > 0 ? `
-      <div style="display:flex;justify-content:space-between;font-size:13px;color:#333;margin-top:4px;"><span>Telah Dibayar</span><span>- ${formatRp(dibayar)}</span></div>
-      <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:bold;border-top:1px solid #ccc;margin-top:6px;padding-top:6px;"><span>Sisa Tagihan</span><span>${formatRp(sisa > 0 ? sisa : 0)}</span></div>` : ''}
-      <div style="text-align:center;margin-top:25px;">
-        <div style="font-weight:bold;font-size:14px;margin-bottom:10px;border-bottom:1px solid black;display:inline-block;padding-bottom:4px;">${statusTxt}</div>
-        <div style="font-size:11px;color:#555;white-space:pre-line;line-height:1.5;">${esc(appSettings.tnc)}</div>
-      </div>
+      <div style="text-align:center;margin-top:7px;font-size:10px;font-weight:800;color:#4f46e5;">Terima kasih atas kepercayaan Anda</div>
     </div>`;
 }
 function executeCetak(data) {
@@ -1184,7 +1213,7 @@ async function bagikanNota(id) {
   document.body.appendChild(holder);
   try {
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
-    const canvas = await html2canvas(holder, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+    const canvas = await html2canvas(holder, { scale: 3, backgroundColor: '#ffffff', useCORS: true, onclone: (d) => { const st = d.createElement('style'); st.textContent = 'img{display:inline-block}'; d.head.appendChild(st); } });
     const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
     if (!blob) throw new Error('Gagal membuat gambar.');
     if (shareState.url) URL.revokeObjectURL(shareState.url);
