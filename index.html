@@ -287,4 +287,1009 @@
   <div class="modal-card bg-white rounded-3xl shadow-2xl w-full max-w-sm p-7 text-center">
     <div class="w-20 h-20 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-5 border-4 border-red-100"><i class="fas fa-triangle-exclamation text-3xl text-red-500"></i></div>
     <h3 id="confirm-title" class="text-xl font-extrabold text-slate-800 mb-2">Konfirmasi</h3>
-    <
+    <p id="confirm-msg" class="text-slate-500 mb-7 text-sm font-medium">Apakah Anda yakin?</p>
+    <div class="flex gap-3">
+      <button onclick="closeConfirmModal(false)" class="btn btn-ghost flex-1 py-3">Batal</button>
+      <button onclick="closeConfirmModal(true)" class="btn btn-danger flex-1 py-3">Ya, Hapus</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL BAGIKAN NOTA -->
+<div id="modal-share" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[65] hidden flex items-center justify-center p-4">
+  <div class="modal-card bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden max-h-[92vh] overflow-y-auto">
+    <div class="bg-gradient-to-r from-emerald-500 to-green-600 p-5 flex justify-between items-center text-white sticky top-0 z-10">
+      <h3 class="font-extrabold"><i class="fab fa-whatsapp mr-2"></i>Bagikan Nota</h3>
+      <button onclick="closeShareModal()" class="w-8 h-8 rounded-lg bg-white/20 hover:bg-white/30"><i class="fas fa-xmark"></i></button>
+    </div>
+    <div class="p-5 space-y-3">
+      <div class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50"><img id="share-img" class="w-full" alt="Nota"></div>
+      <button onclick="shareNotaFile()" class="btn btn-primary w-full"><i class="fas fa-share-nodes"></i> Bagikan ke WhatsApp / Aplikasi Lain</button>
+      <button onclick="chatPelangganWA()" class="btn w-full bg-emerald-500 text-white hover:bg-emerald-600"><i class="fab fa-whatsapp"></i> Chat WhatsApp Pelanggan</button>
+      <button onclick="kirimNotaTeks()" class="btn w-full bg-slate-900 text-white hover:bg-slate-700"><i class="fas fa-file-lines"></i> Kirim Nota sebagai Teks</button>
+      <button onclick="unduhNota()" class="btn btn-ghost w-full"><i class="fas fa-download"></i> Unduh Gambar</button>
+      <p class="text-[11px] text-slate-400 leading-relaxed">Tombol "Chat WhatsApp Pelanggan" membuka chat ke nomor pelanggan dan mencoba menyalin gambar nota. Di chat, tekan tahan lalu <b>Tempel</b>. Jika tidak bisa, gunakan Unduh Gambar lalu lampirkan manual.</p>
+    </div>
+  </div>
+</div>
+
+<!-- POPUP INSTALL PWA -->
+<div id="pwa-popup" class="fixed left-3 right-3 bottom-24 md:left-auto md:right-6 md:bottom-6 md:w-96 z-[55] hide">
+  <div class="card p-4 shadow-2xl fade-in">
+    <div class="flex items-center gap-3">
+      <img id="pwa-icon" class="w-14 h-14 rounded-2xl shadow-lg" alt="Ikon aplikasi">
+      <div class="min-w-0"><div class="font-extrabold text-slate-800">Install ESA REPAIR</div><div class="text-xs text-slate-500" id="pwa-msg">Pasang di perangkat agar bisa dibuka seperti aplikasi.</div></div>
+    </div>
+    <div class="mt-3 flex justify-end gap-2">
+      <button type="button" id="pwa-nanti" class="btn btn-ghost !py-2 !text-xs">Nanti</button>
+      <button type="button" id="pwa-install" class="btn btn-primary !py-2 !text-xs"><i class="fas fa-download"></i> Install</button>
+    </div>
+  </div>
+</div>
+<script>
+  (function () {
+    const box = document.getElementById('pwa-popup'), btn = document.getElementById('pwa-install');
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    const ditunda = () => { try { return Date.now() < Number(localStorage.getItem('pwaNanti')); } catch (_) { return false; } };
+    let prompt = null;
+    const show = () => { document.getElementById('pwa-icon').src = document.querySelector('link[rel="apple-touch-icon"]').href; box.classList.remove('hide'); };
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); prompt = e; if (!ditunda()) show(); });
+    btn.onclick = async () => { if (!prompt) return; box.classList.add('hide'); prompt.prompt(); await prompt.userChoice; prompt = null; };
+    document.getElementById('pwa-nanti').onclick = () => { box.classList.add('hide'); try { localStorage.setItem('pwaNanti', Date.now() + 864e5); } catch (_) {} };
+    window.addEventListener('appinstalled', () => box.classList.add('hide'));
+    // iPhone/iPad tidak punya tombol install otomatis: tampilkan petunjuk
+    if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone && !ditunda()) {
+      document.getElementById('pwa-msg').innerText = 'Di Safari: tekan tombol Bagikan, lalu "Tambah ke Layar Utama".';
+      btn.classList.add('hide'); show();
+    }
+  })();
+</script>
+
+<div id="print-area"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, writeBatch, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ================= KONFIGURASI =================
+// Firebase Console > Project settings > Your apps > Web app > firebaseConfig
+const firebaseConfig = {
+  apiKey: "AIzaSyDcQLTbHNyz74g3tG3DHWDDuxTW257gTIc",
+  authDomain: "esa-repair.firebaseapp.com",
+  projectId: "esa-repair",
+  storageBucket: "esa-repair.firebasestorage.app",
+  messagingSenderId: "781757580384",
+  appId: "1:781757580384:web:617f8db753ac241d546f05"
+};
+// URL Apps Script LAMA (hanya untuk tombol "Impor dari Spreadsheet" di menu Pengaturan)
+const OLD_GAS_URL = "https://script.google.com/macros/s/AKfycbxzJjJ9G0CWf-Pn8K4jdoq1E-cfw7fCGZWOoWtDsIgycdovfbmb-7-ZKnjkZ-aM_ZfaQA/exec";
+const EMAIL_DOMAIN = "@esarepair.app"; // username -> email internal Firebase Auth
+
+const fbApp = initializeApp(firebaseConfig);
+const auth = getAuth(fbApp);
+const db = getFirestore(fbApp);
+
+let currentUser = null;      // { uid, username, role }
+let settingUp = false;
+let cacheServis = [], cacheKeuangan = [], chartInstance = null, currentView = 'dashboard';
+let appSettings = {
+  nama_toko: "ESA REPAIR", subtitle: "Solusi Ahli Gadget Anda", wa: "0812-XXXX-XXXX",
+  tnc: "Harap nota dibawa saat pengambilan barang.\n*Barang tidak diambil > 1 bulan bukan tanggung jawab kami.", logo: ""
+};
+
+// ================= UTIL =================
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const formatRp = (n) => new Intl.NumberFormat('id-ID', { style:'currency', currency:'IDR', minimumFractionDigits:0 }).format(n || 0);
+const pad = (n) => String(n).padStart(2, '0');
+const nowLocal = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const parseDate = (s) => { if (!s) return null; const d = new Date(String(s).includes('T') ? s : String(s).replace(' ', 'T')); return isNaN(d.getTime()) ? null : d; };
+// Ubah tanggal tersimpan menjadi format yang diterima <input type="datetime-local">
+const toInputDate = (s) => { const d = parseDate(s); return d ? `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}` : ''; };
+const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Ags','Sep','Okt','Nov','Des'];
+const MONTHS_FULL = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const formatTanggalUI = (s) => { const d = parseDate(s); if (!d) return s ? String(s).substring(0,16) : '-'; return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const formatTanggalCetak = (s) => { const d = parseDate(s); if (!d) return s ? String(s).substring(0,16) : '-'; return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const monthKey = (s) => { const d = parseDate(s); return d ? `${d.getFullYear()}-${pad(d.getMonth()+1)}` : null; };
+const formatBulanNama = (k) => { const p = k.split('-'); return p.length === 2 ? `${MONTHS_FULL[parseInt(p[1])-1]} ${p[0]}` : k; };
+const isAdmin = () => currentUser && currentUser.role === 'Admin';
+
+let loadingTimeout;
+function showLoading(t = 'Memuat Data...') {
+  document.getElementById('loading-text').innerText = t;
+  document.getElementById('loading-screen').classList.remove('hide');
+  document.getElementById('btn-force-close').classList.add('hide');
+  loadingTimeout = setTimeout(() => document.getElementById('btn-force-close').classList.remove('hide'), 10000);
+}
+function hideLoading() { clearTimeout(loadingTimeout); document.getElementById('loading-screen').classList.add('hide'); }
+
+let toastTimer;
+function showToast(message, isError = false) {
+  const t = document.getElementById('toast');
+  document.getElementById('toast-msg').innerText = message;
+  const ic = document.getElementById('toast-icon');
+  ic.className = isError ? 'fas fa-circle-exclamation text-red-400' : 'fas fa-check-circle text-emerald-400';
+  t.classList.remove('translate-x-[130%]');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('translate-x-[130%]'), 3200);
+}
+const errMsg = (e) => {
+  const c = e && e.code || '';
+  if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'Username atau password salah.';
+  if (c.includes('email-already-in-use')) return 'Username sudah dipakai.';
+  if (c.includes('weak-password')) return 'Password minimal 6 karakter.';
+  if (c.includes('permission-denied')) return 'Akses ditolak oleh aturan Firestore.';
+  if (c.includes('too-many-requests')) return 'Terlalu banyak percobaan, coba lagi nanti.';
+  return (e && e.message) || 'Terjadi kesalahan.';
+};
+const toEmail = (u) => u.trim().toLowerCase() + EMAIL_DOMAIN;
+
+// ================= AUTH =================
+async function checkFirstRun() {
+  try {
+    const s = await getDoc(doc(db, 'meta', 'setup'));
+    if (!s.exists()) {
+      document.getElementById('form-login').classList.add('hide');
+      document.getElementById('form-setup').classList.remove('hide');
+      document.getElementById('login-title').innerText = 'Pengaturan Awal';
+      document.getElementById('login-sub').innerText = 'Buat akun administrator pertama';
+    }
+  } catch (e) { console.warn(e); }
+}
+
+onAuthStateChanged(auth, async (user) => {
+  if (settingUp) return;
+  if (!user) { showLogin(); await checkFirstRun(); await loadPengaturan(); return; }
+  try {
+    const p = await getDoc(doc(db, 'users', user.uid));
+    if (!p.exists()) { await signOut(auth); showToast('Akun tidak terdaftar di aplikasi ini.', true); return; }
+    currentUser = { uid: user.uid, ...p.data() };
+    showApp();
+  } catch (e) { showToast(errMsg(e), true); }
+});
+
+function showLogin() {
+  currentUser = null;
+  document.getElementById('app-screen').classList.add('hide');
+  document.getElementById('login-screen').classList.remove('hide');
+}
+async function showApp() {
+  document.getElementById('login-screen').classList.add('hide');
+  document.getElementById('app-screen').classList.remove('hide');
+  document.querySelectorAll('.menu-admin').forEach(el => el.classList.toggle('hide', !isAdmin()));
+  document.getElementById('mobile-user').innerText = `${currentUser.username} · ${currentUser.role}`;
+  document.getElementById('side-user').innerText = currentUser.username;
+  document.getElementById('side-role').innerText = currentUser.role;
+  document.getElementById('side-avatar').innerText = currentUser.username.charAt(0).toUpperCase();
+  await loadPengaturan();
+  loadView('dashboard');
+}
+
+async function handleLogin(e) {
+  e.preventDefault();
+  showLoading('Memverifikasi...');
+  try {
+    await signInWithEmailAndPassword(auth, toEmail(document.getElementById('username').value), document.getElementById('password').value);
+  } catch (err) { showToast(errMsg(err), true); }
+  finally { hideLoading(); }
+}
+
+async function handleSetupAdmin(e) {
+  e.preventDefault();
+  const username = document.getElementById('su-username').value.trim();
+  const pw = document.getElementById('su-password').value;
+  showLoading('Membuat admin...');
+  settingUp = true;
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, toEmail(username), pw);
+    const b = writeBatch(db);
+    b.set(doc(db, 'users', cred.user.uid), { username: username.toLowerCase(), role: 'Admin' });
+    b.set(doc(db, 'meta', 'setup'), { done: true, by: cred.user.uid });
+    await b.commit();
+    settingUp = false;
+    currentUser = { uid: cred.user.uid, username: username.toLowerCase(), role: 'Admin' };
+    showToast('Admin dibuat!');
+    await showApp();
+  } catch (err) {
+    settingUp = false;
+    showToast(errMsg(err), true);
+    try { await signOut(auth); } catch (_) {}
+  } finally { hideLoading(); }
+}
+
+async function doLogout() {
+  await signOut(auth);
+  document.getElementById('form-login').reset();
+}
+
+// ================= PENGATURAN TOKO =================
+async function loadPengaturan() {
+  try {
+    const s = await getDoc(doc(db, 'settings', 'toko'));
+    if (s.exists()) appSettings = { ...appSettings, ...s.data() };
+  } catch (e) { console.warn(e); }
+  updateLogoUI();
+}
+function updateLogoUI() {
+  const short = appSettings.nama_toko.substring(0, 15);
+  document.getElementById('sidebar-title').innerText = short;
+  document.getElementById('mobile-title').innerText = short;
+  if (appSettings.logo) {
+    const big = `<img src="${appSettings.logo}" class="w-20 h-20 mx-auto object-contain">`;
+    const small = `<img src="${appSettings.logo}" class="w-10 h-10 object-contain bg-white rounded-xl p-1">`;
+    document.getElementById('login-logo-container').innerHTML = big;
+    document.getElementById('sidebar-logo-container').innerHTML = small;
+    document.getElementById('mobile-logo-container').innerHTML = small;
+  }
+}
+
+// ================= ROUTING =================
+function setActiveNav(view) {
+  currentView = view;
+  document.querySelectorAll('[data-nav]').forEach(el => el.classList.toggle('active', el.dataset.nav === view));
+}
+async function loadView(view) {
+  const content = document.getElementById('content-area');
+  setActiveNav(view);
+  window.scrollTo(0, 0);
+  if (view === 'terima') { renderTerimaServis(); return; }
+  if (view === 'pengaturan') { if (isAdmin()) { await renderPengaturan(); } return; }
+  showLoading();
+  try {
+    content.innerHTML = '';
+    if (view === 'dashboard') {
+      const [s, k] = await Promise.all([fetchServis(), isAdmin() ? fetchKeuangan() : Promise.resolve([])]);
+      cacheServis = s; cacheKeuangan = k;
+      renderDashboard();
+    } else if (view === 'daftar') { cacheServis = await fetchServis(); renderDaftarServis(); }
+    else if (view === 'keuangan') { cacheKeuangan = await fetchKeuangan(); renderKeuangan(); }
+  } catch (err) { console.error(err); showToast(errMsg(err), true); }
+  finally { hideLoading(); }
+}
+
+async function fetchServis() {
+  const snap = await getDocs(collection(db, 'servis'));
+  return snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => String(b.tgl).localeCompare(String(a.tgl)));
+}
+async function fetchKeuangan() {
+  const snap = await getDocs(collection(db, 'keuangan'));
+  return snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => String(b.tgl).localeCompare(String(a.tgl)));
+}
+
+// ================= DASHBOARD =================
+function renderDashboard() {
+  const antrean = cacheServis.filter(s => ['Antrean','Dikerjakan','Menunggu Part'].includes(s.status)).length;
+  const thisMonth = monthKey(nowLocal());
+  const selesai = cacheServis.filter(s => ['Selesai','Diambil'].includes(s.status) && monthKey(s.tglSelesai || s.tgl) === thisMonth).length;
+  const siap = cacheServis.filter(s => s.status === 'Selesai').length;
+  let chart = {};
+  cacheKeuangan.forEach(k => {
+    const n = Number(k.nominal) || 0;
+    const mk = monthKey(k.tgl); if (!mk) return;
+    chart[mk] = chart[mk] || { masuk: 0, keluar: 0 };
+    chart[mk][k.jenis === 'Masuk' ? 'masuk' : 'keluar'] += n;
+  });
+  const stat = (icon, grad, label, val) => `
+    <div class="card p-5 flex items-center gap-4 fade-in">
+      <div class="w-14 h-14 flex-shrink-0 rounded-2xl ${grad} flex items-center justify-center text-white text-xl shadow-lg"><i class="fas ${icon}"></i></div>
+      <div class="min-w-0"><p class="text-xs font-bold text-slate-400 uppercase tracking-wide">${label}</p><h3 class="text-xl sm:text-2xl font-extrabold text-slate-800 break-words">${val}</h3></div>
+    </div>`;
+  document.getElementById('content-area').innerHTML = `
+    <div class="mb-6 fade-in"><h2 class="text-2xl md:text-3xl font-extrabold text-slate-800">Halo, ${esc(currentUser.username)} 👋</h2><p class="text-slate-500 text-sm">Ringkasan aktivitas servis hari ini.</p></div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+      ${stat('fa-hourglass-half','bg-gradient-to-br from-amber-400 to-orange-500','Antrean / Dikerjakan',antrean)}
+      ${stat('fa-box-open','bg-gradient-to-br from-sky-400 to-blue-600','Siap Diambil',siap)}
+      ${stat('fa-circle-check','bg-gradient-to-br from-emerald-400 to-green-600','Selesai Bulan Ini',selesai)}
+    </div>
+    ${isAdmin() ? `<div class="card p-6 fade-in"><h3 class="font-extrabold text-slate-800 mb-4">Grafik Pemasukan & Pengeluaran</h3><div style="height:300px;width:100%"><canvas id="financeChart"></canvas></div></div>` : ''}`;
+  if (isAdmin()) renderChart(chart);
+}
+function renderChart(chartData) {
+  try {
+    if (typeof Chart === 'undefined') return;
+    const ctx = document.getElementById('financeChart'); if (!ctx) return;
+    const labels = Object.keys(chartData).sort();
+    if (chartInstance) chartInstance.destroy();
+    chartInstance = new Chart(ctx, {
+      type: 'bar',
+      data: { labels: labels.map(formatBulanNama), datasets: [
+        { label: 'Pemasukan', data: labels.map(k => chartData[k].masuk), backgroundColor: 'rgba(99,102,241,.85)', borderRadius: 8 },
+        { label: 'Pengeluaran', data: labels.map(k => chartData[k].keluar), backgroundColor: 'rgba(244,114,182,.85)', borderRadius: 8 }
+      ] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true, grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } } }
+    });
+  } catch (e) { console.error(e); }
+}
+
+// ================= TERIMA SERVIS =================
+function renderTerimaServis() {
+  document.getElementById('content-area').innerHTML = `
+    <div class="mb-6 fade-in"><h2 class="text-2xl md:text-3xl font-extrabold">Terima Servis</h2><p class="text-slate-500 text-sm">Catat perangkat pelanggan & cetak tanda terima.</p></div>
+    <form onsubmit="submitServisBaru(event)" class="card p-6 lg:p-8 max-w-3xl mb-10 fade-in">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div class="md:col-span-2 flex items-center gap-2 font-extrabold text-slate-700"><span class="w-8 h-8 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center"><i class="fas fa-user"></i></span>Data Pelanggan</div>
+        <div><label class="lbl">Tanggal Masuk</label><input type="datetime-local" id="ts-tgl" value="${nowLocal()}" class="inp" required></div>
+        <div><label class="lbl">Nama Pelanggan</label><input type="text" id="ts-nama" class="inp" required></div>
+        <div><label class="lbl">No. WhatsApp</label><input type="tel" id="ts-wa" class="inp" placeholder="08..." required></div>
+
+        <div class="md:col-span-2 flex items-center gap-2 font-extrabold text-slate-700 mt-2"><span class="w-8 h-8 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center"><i class="fas fa-mobile-screen"></i></span>Data Perangkat</div>
+        <div><label class="lbl">Jenis Perangkat</label><select id="ts-jenis" class="inp"><option>HP</option><option>Laptop</option><option>PC / Lainnya</option></select></div>
+        <div><label class="lbl">Merk & Model</label><input type="text" id="ts-model" class="inp" placeholder="Contoh: Samsung A51" required></div>
+        <div class="md:col-span-2"><label class="lbl">Keluhan / Kerusakan</label><textarea id="ts-keluhan" rows="3" class="inp" required></textarea></div>
+
+        <div class="md:col-span-2 flex items-center gap-2 font-extrabold text-slate-700 mt-2"><span class="w-8 h-8 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center"><i class="fas fa-money-bill-wave"></i></span>Biaya</div>
+        <div><label class="lbl">Estimasi Biaya (Rp)</label><input type="number" id="ts-estimasi" class="inp font-bold" value="0" min="0"></div>
+        <div><label class="lbl !text-emerald-600">DP / Uang Muka (Rp) · opsional</label><input type="number" id="ts-dp" class="inp !border-emerald-300 !bg-emerald-50" value="0" min="0"></div>
+      </div>
+      <div class="mt-8 flex justify-end"><button type="submit" class="btn btn-primary py-3 px-8"><i class="fas fa-print"></i> Simpan & Buat Nota</button></div>
+    </form>`;
+}
+
+async function generateNotaId(tglStr) {
+  const d = parseDate(tglStr) || new Date();
+  const key = `${String(d.getFullYear()).slice(2)}${pad(d.getMonth()+1)}${pad(d.getDate())}`;
+  const ref = doc(db, 'counters', key);
+  const n = await runTransaction(db, async (tx) => {
+    const s = await tx.get(ref);
+    const next = (s.exists() ? s.data().n : 0) + 1;
+    tx.set(ref, { n: next });
+    return next;
+  });
+  return `SV-${key}-${String(n).padStart(3, '0')}`;
+}
+
+async function submitServisBaru(e) {
+  e.preventDefault();
+  const payload = {
+    tanggal: document.getElementById('ts-tgl').value, pelanggan: document.getElementById('ts-nama').value.trim(), wa: document.getElementById('ts-wa').value.trim(),
+    perangkat: document.getElementById('ts-jenis').value, model: document.getElementById('ts-model').value.trim(), keluhan: document.getElementById('ts-keluhan').value.trim(),
+    estimasi: Number(document.getElementById('ts-estimasi').value) || 0, dp: Number(document.getElementById('ts-dp').value) || 0
+  };
+  showLoading('Menyimpan Data...');
+  try {
+    const id = await generateNotaId(payload.tanggal);
+    const b = writeBatch(db);
+    b.set(doc(db, 'servis', id), {
+      tgl: payload.tanggal, pelanggan: payload.pelanggan, wa: payload.wa, perangkat: payload.perangkat, model: payload.model, keluhan: payload.keluhan,
+      estimasi: payload.estimasi, biayaAkhir: 0, status: 'Antrean', totalDibayar: payload.dp, tglSelesai: '', dibuatOleh: currentUser.username
+    });
+    if (payload.dp > 0) b.set(doc(collection(db, 'keuangan')), { tgl: nowLocal(), jenis: 'Masuk', kategori: 'Servis', keterangan: `DP ${id} - ${payload.pelanggan}`, nominal: payload.dp, servisId: id });
+    await b.commit();
+    showToast('Servis didaftarkan!');
+    hideLoading();
+    cetakNotaForm(id, payload);
+    loadView('daftar');
+  } catch (err) { console.error(err); showToast(errMsg(err), true); hideLoading(); }
+}
+
+// ================= DAFTAR SERVIS =================
+const STATUS_STYLE = {
+  'Antrean': 'bg-slate-100 text-slate-700', 'Dikerjakan': 'bg-amber-100 text-amber-700', 'Menunggu Part': 'bg-orange-100 text-orange-700',
+  'Selesai': 'bg-sky-100 text-sky-700', 'Diambil': 'bg-emerald-100 text-emerald-700', 'Batal': 'bg-red-100 text-red-700'
+};
+function renderDaftarServis() {
+  const row = (s) => `
+    <div class="filter-row card p-4 fade-in" data-status="${esc(s.status)}">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap"><span class="font-extrabold text-brand-600 text-sm searchable">${esc(s.id)}</span><span class="text-xs text-slate-400">${formatTanggalUI(s.tgl)}</span></div>
+          <div class="font-bold text-slate-800 mt-1 searchable">${esc(s.pelanggan)}</div>
+          <a href="https://wa.me/${esc(String(s.wa).replace(/^0/, '62').replace(/\D/g, ''))}" target="_blank" class="text-xs text-emerald-600 font-semibold"><i class="fab fa-whatsapp"></i> ${esc(s.wa)}</a>
+        </div>
+        <span class="pill ${STATUS_STYLE[s.status] || STATUS_STYLE['Antrean']}">${esc(s.status)}</span>
+      </div>
+      <div class="mt-3 bg-slate-50 rounded-xl p-3 text-sm"><div class="font-semibold text-slate-700 searchable">${esc(s.perangkat)} ${esc(s.model)}</div><div class="text-slate-500 text-xs mt-0.5">${esc(s.keluhan)}</div></div>
+      <div class="mt-3 flex items-center justify-between">
+        <div class="text-xs text-slate-500">Biaya <b class="text-slate-800">${formatRp(Number(s.biayaAkhir) > 0 ? s.biayaAkhir : s.estimasi)}</b> · Dibayar <b class="text-emerald-600">${formatRp(s.totalDibayar)}</b></div>
+        <div class="flex gap-1.5">
+          <button onclick="openUpdateStatus('${esc(s.id)}')" class="icon-btn bg-amber-100 text-amber-700 hover:bg-amber-200" title="Edit Servis"><i class="fas fa-pen"></i></button>
+          <button onclick="bagikanNota('${esc(s.id)}')" class="icon-btn bg-emerald-100 text-emerald-700 hover:bg-emerald-200" title="Bagikan Nota (gambar)"><i class="fas fa-share-nodes"></i></button>
+          <button onclick="cetakNota('${esc(s.id)}')" class="icon-btn bg-slate-900 text-white hover:bg-slate-700" title="Cetak Nota"><i class="fas fa-print"></i></button>
+          ${isAdmin() ? `<button onclick="hapusServisConfirm('${esc(s.id)}')" class="icon-btn bg-red-100 text-red-600 hover:bg-red-200" title="Hapus"><i class="fas fa-trash"></i></button>` : ''}
+        </div>
+      </div>
+    </div>`;
+  document.getElementById('content-area').innerHTML = `
+    <div class="flex flex-col md:flex-row md:items-center justify-between mb-5 gap-3 fade-in">
+      <div><h2 class="text-2xl md:text-3xl font-extrabold">Daftar Servis</h2><p class="text-slate-500 text-sm">${cacheServis.length} data tercatat</p></div>
+      <div class="relative w-full md:w-72"><i class="fas fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i><input type="text" id="search-servis" placeholder="Cari nota, nama, perangkat..." oninput="filterServis()" class="inp !pl-10"></div>
+    </div>
+    <div class="flex gap-2 overflow-x-auto pb-3 mb-2" id="status-filter">
+      ${['Semua','Antrean','Dikerjakan','Menunggu Part','Selesai','Diambil','Batal'].map((s, i) => `<button onclick="setStatusFilter('${s}')" data-f="${s}" class="btn ${i === 0 ? 'btn-primary' : 'btn-ghost'} !py-1.5 !px-3.5 !text-xs whitespace-nowrap">${s}</button>`).join('')}
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-10" id="list-servis">
+      ${cacheServis.length === 0 ? '<div class="card p-10 text-center text-slate-400 italic lg:col-span-2">Belum ada data servis</div>' : cacheServis.map(row).join('')}
+    </div>`;
+}
+let statusFilter = 'Semua';
+function setStatusFilter(s) {
+  statusFilter = s;
+  document.querySelectorAll('#status-filter button').forEach(b => { b.className = `btn ${b.dataset.f === s ? 'btn-primary' : 'btn-ghost'} !py-1.5 !px-3.5 !text-xs whitespace-nowrap`; });
+  filterServis();
+}
+function filterServis() {
+  const q = document.getElementById('search-servis').value.toLowerCase();
+  document.querySelectorAll('.filter-row').forEach(r => {
+    const text = Array.from(r.querySelectorAll('.searchable')).map(el => el.innerText.toLowerCase()).join(' ');
+    const okStatus = statusFilter === 'Semua' || r.dataset.status === statusFilter;
+    r.style.display = (text.includes(q) && okStatus) ? '' : 'none';
+  });
+}
+
+// ----- EDIT SERVIS: membuka modal dan mengisi SEMUA field dengan data saat ini -----
+function openUpdateStatus(id) {
+  const d = cacheServis.find(x => x.id === id); if (!d) return;
+  document.getElementById('us-id').value = d.id;
+  document.getElementById('us-tgl').value = toInputDate(d.tgl);
+  document.getElementById('us-nama').value = d.pelanggan || '';
+  document.getElementById('us-wa').value = d.wa || '';
+  document.getElementById('us-model').value = d.model || '';
+  document.getElementById('us-keluhan').value = d.keluhan || '';
+  document.getElementById('us-estimasi').value = Number(d.estimasi) || 0;
+
+  // Jenis perangkat: jika nilai lama (hasil impor) tidak ada di daftar, tambahkan sebagai opsi
+  const jenisEl = document.getElementById('us-jenis');
+  if (d.perangkat && !Array.from(jenisEl.options).some(o => o.value === d.perangkat)) {
+    const opt = document.createElement('option'); opt.value = opt.textContent = d.perangkat; jenisEl.appendChild(opt);
+  }
+  jenisEl.value = d.perangkat || 'HP';
+
+  document.getElementById('us-status').value = d.status;
+  document.getElementById('us-biaya').value = Number(d.biayaAkhir) > 0 ? d.biayaAkhir : d.estimasi;
+  document.getElementById('us-tambah-bayar').value = 0;
+  document.getElementById('us-info').innerHTML = `No. Nota: <b>${esc(d.id)}</b>`;
+  document.getElementById('us-bayar-info').innerHTML = `Sudah dibayar sebelumnya: <b class="text-emerald-600">${formatRp(d.totalDibayar)}</b>`;
+  document.getElementById('modal-status').classList.remove('hidden');
+  document.body.classList.add('modal-open');
+}
+function closeModal() { document.getElementById('modal-status').classList.add('hidden'); document.body.classList.remove('modal-open'); }
+
+// ----- EDIT SERVIS: menyimpan semua perubahan -----
+async function submitUpdateStatus(e) {
+  e.preventDefault();
+  const id = document.getElementById('us-id').value;
+  const d = cacheServis.find(x => x.id === id); if (!d) return;
+  const status = document.getElementById('us-status').value;
+  const biaya = Number(document.getElementById('us-biaya').value) || 0;
+  const tambah = Number(document.getElementById('us-tambah-bayar').value) || 0;
+  showLoading('Mengupdate...');
+  try {
+    const b = writeBatch(db);
+    const upd = {
+      tgl: document.getElementById('us-tgl').value || d.tgl,
+      pelanggan: document.getElementById('us-nama').value.trim(),
+      wa: document.getElementById('us-wa').value.trim(),
+      perangkat: document.getElementById('us-jenis').value,
+      model: document.getElementById('us-model').value.trim(),
+      keluhan: document.getElementById('us-keluhan').value.trim(),
+      estimasi: Number(document.getElementById('us-estimasi').value) || 0,
+      status, biayaAkhir: biaya, totalDibayar: (Number(d.totalDibayar) || 0) + tambah
+    };
+    if (['Selesai','Diambil'].includes(status) && !d.tglSelesai) upd.tglSelesai = nowLocal();
+    b.update(doc(db, 'servis', id), upd);
+    if (tambah > 0) b.set(doc(collection(db, 'keuangan')), { tgl: nowLocal(), jenis: 'Masuk', kategori: 'Servis', keterangan: `Pembayaran ${id} - ${upd.pelanggan}`, nominal: tambah, servisId: id });
+    await b.commit();
+    showToast('Data servis diperbarui!'); closeModal(); loadView('daftar');
+  } catch (err) { console.error(err); showToast(errMsg(err), true); }
+  finally { hideLoading(); }
+}
+
+// ================= KEUANGAN =================
+function renderKeuangan() {
+  const saldo = cacheKeuangan.reduce((t, k) => t + (k.jenis === 'Masuk' ? 1 : -1) * (Number(k.nominal) || 0), 0);
+  const rekap = {};
+  cacheKeuangan.forEach(k => {
+    const mk = monthKey(k.tgl); if (!mk) return;
+    rekap[mk] = rekap[mk] || { masuk: 0, keluar: 0 };
+    rekap[mk][k.jenis === 'Masuk' ? 'masuk' : 'keluar'] += Number(k.nominal) || 0;
+  });
+  const arr = Object.keys(rekap).sort().reverse().map(k => ({ bulan: formatBulanNama(k), ...rekap[k], laba: rekap[k].masuk - rekap[k].keluar }));
+  // Rata-rata laba bersih per bulan (hanya bulan yang punya transaksi)
+  const rataBulanan = arr.length ? Math.round(arr.reduce((t, r) => t + r.laba, 0) / arr.length) : 0;
+
+  // Rekap versi HP: kartu bertumpuk (tidak perlu digeser)
+  const rekapCards = arr.length === 0
+    ? '<div class="p-6 text-center text-slate-400 text-sm">Belum ada data bulanan</div>'
+    : arr.map(r => `
+      <div class="px-5 py-4 border-t border-slate-100">
+        <div class="font-extrabold text-slate-800 mb-2">${r.bulan}</div>
+        <div class="flex justify-between text-sm py-0.5"><span class="text-slate-500">Pemasukan</span><span class="font-semibold text-emerald-600">${formatRp(r.masuk)}</span></div>
+        <div class="flex justify-between text-sm py-0.5"><span class="text-slate-500">Pengeluaran</span><span class="font-semibold text-rose-500">${formatRp(r.keluar)}</span></div>
+        <div class="flex justify-between text-sm pt-1.5 mt-1 border-t border-dashed border-slate-200"><span class="font-bold text-slate-700">Laba Bersih</span><span class="font-extrabold ${r.laba >= 0 ? 'text-brand-600' : 'text-red-600'}">${formatRp(r.laba)}</span></div>
+      </div>`).join('');
+
+  // Rekap versi layar lebar: tabel penuh tanpa scroll horizontal
+  const rekapTable = `
+    <table class="w-full table-fixed text-left text-sm">
+      <thead><tr class="bg-slate-50 text-xs uppercase text-slate-500"><th class="p-3 pl-5 w-1/4">Bulan</th><th class="p-3 text-right">Pemasukan</th><th class="p-3 text-right">Pengeluaran</th><th class="p-3 pr-5 text-right">Laba Bersih</th></tr></thead>
+      <tbody>${arr.length === 0 ? '<tr><td colspan="4" class="p-6 text-center text-slate-400">Belum ada data bulanan</td></tr>' : arr.map(r => `
+        <tr class="border-t border-slate-100 font-semibold"><td class="p-3 pl-5">${r.bulan}</td><td class="p-3 text-right text-emerald-600">${formatRp(r.masuk)}</td><td class="p-3 text-right text-rose-500">${formatRp(r.keluar)}</td>
+        <td class="p-3 pr-5 text-right font-extrabold ${r.laba >= 0 ? 'text-brand-600' : 'text-red-600'}">${formatRp(r.laba)}</td></tr>`).join('')}
+      </tbody></table>`;
+
+  document.getElementById('content-area').innerHTML = `
+    <div class="mb-6 fade-in"><h2 class="text-2xl md:text-3xl font-extrabold">Keuangan</h2><p class="text-slate-500 text-sm">Pemasukan, pengeluaran, dan laba bersih.</p></div>
+    ${isAdmin() ? `
+    <div class="card p-5 mb-6 flex items-center gap-4 fade-in">
+      <div class="w-14 h-14 flex-shrink-0 rounded-2xl bg-gradient-to-br from-brand-500 to-purple-600 flex items-center justify-center text-white text-xl shadow-lg"><i class="fas fa-wallet"></i></div>
+      <div class="min-w-0"><p class="text-xs font-bold text-slate-400 uppercase tracking-wide">Total Saldo Aktif</p><h3 class="text-2xl font-extrabold break-words ${saldo >= 0 ? 'text-slate-800' : 'text-red-600'}">${formatRp(saldo)}</h3></div>
+    </div>
+
+    <div class="card overflow-hidden mb-6 fade-in">
+      <div class="p-5 font-extrabold flex items-center gap-2"><i class="fas fa-chart-pie text-brand-600"></i> Rekap Laba / Rugi Bulanan</div>
+      <div class="mx-5 mb-4 p-4 rounded-2xl bg-brand-50 flex items-center gap-3">
+        <div class="w-11 h-11 flex-shrink-0 rounded-xl bg-brand-600 text-white flex items-center justify-center"><i class="fas fa-chart-line"></i></div>
+        <div><div class="text-xs font-bold text-slate-500 uppercase">Rata-rata Laba Bersih / Bulan</div><div class="text-xl font-extrabold ${rataBulanan >= 0 ? 'text-brand-700' : 'text-red-600'}">${formatRp(rataBulanan)}</div></div>
+      </div>
+      <div class="md:hidden">${rekapCards}</div>
+      <div class="hidden md:block">${rekapTable}</div>
+    </div>
+
+    <div class="card p-6 mb-6 fade-in">
+      <h3 class="font-extrabold mb-4"><i class="fas fa-pen-to-square text-brand-600 mr-2"></i>Catat Transaksi Manual</h3>
+      <form onsubmit="submitKeuangan(event)" class="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <div class="md:col-span-3"><label class="lbl">Tanggal</label><input type="datetime-local" id="tk-tgl" value="${nowLocal()}" class="inp" required></div>
+        <div class="md:col-span-3"><label class="lbl">Jenis</label>
+          <select id="tk-jenis" class="inp font-bold" onchange="document.getElementById('tk-kategori').innerHTML = opsiKategori(this.value)" required><option value="Keluar">Pengeluaran (-)</option><option value="Masuk">Pemasukan (+)</option></select></div>
+        <div class="md:col-span-3"><label class="lbl">Kategori</label>
+          <select id="tk-kategori" class="inp" required>${opsiKategori('Keluar')}</select></div>
+        <div class="md:col-span-3"><label class="lbl">Nominal (Rp)</label><input type="number" id="tk-nom" placeholder="Nominal (Rp)" class="inp" min="1" required></div>
+        <div class="md:col-span-9"><label class="lbl">Keterangan</label><input type="text" id="tk-ket" placeholder="Keterangan detail..." class="inp" required></div>
+        <div class="md:col-span-3 flex items-end"><button class="btn btn-primary w-full"><i class="fas fa-floppy-disk"></i> Simpan</button></div>
+      </form>
+    </div>` : ''}
+
+    <div class="card overflow-hidden mb-10 fade-in">
+      <div class="p-5 font-extrabold flex items-center gap-2"><i class="fas fa-list text-brand-600"></i> Riwayat Transaksi</div>
+      <div class="overflow-x-auto"><table class="w-full text-left text-sm">
+        <thead><tr class="bg-slate-50 text-xs uppercase text-slate-500"><th class="p-3 pl-5">Tanggal</th><th class="p-3">Jenis</th><th class="p-3">Keterangan</th><th class="p-3 text-right">Nominal</th>${isAdmin() ? '<th class="p-3 pr-5 text-center">Aksi</th>' : ''}</tr></thead>
+        <tbody>${cacheKeuangan.length === 0 ? '<tr><td colspan="5" class="p-6 text-center text-slate-400">Belum ada transaksi</td></tr>' : cacheKeuangan.map(k => `
+          <tr class="border-t border-slate-100">
+            <td class="p-3 pl-5 whitespace-nowrap text-slate-500">${formatTanggalUI(k.tgl)}</td>
+            <td class="p-3"><span class="pill ${k.jenis === 'Masuk' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${esc(k.jenis)}</span></td>
+            <td class="p-3 font-medium text-slate-700">${esc(k.kategori)}: ${esc(k.keterangan)}</td>
+            <td class="p-3 text-right font-extrabold whitespace-nowrap ${k.jenis === 'Masuk' ? 'text-emerald-600' : 'text-rose-500'}">${k.jenis === 'Masuk' ? '+' : '-'} ${formatRp(k.nominal)}</td>
+            ${isAdmin() ? `<td class="p-3 pr-5 text-center"><button onclick="hapusKeuanganConfirm('${esc(k.id)}')" class="icon-btn text-red-500 hover:bg-red-50"><i class="fas fa-trash"></i></button></td>` : ''}
+          </tr>`).join('')}
+        </tbody></table></div>
+    </div>`;
+}
+async function submitKeuangan(e) {
+  e.preventDefault();
+  showLoading('Menyimpan...');
+  try {
+    await setDoc(doc(collection(db, 'keuangan')), {
+      tgl: document.getElementById('tk-tgl').value || nowLocal(), // tanggal dipilih manual
+      jenis: document.getElementById('tk-jenis').value, kategori: document.getElementById('tk-kategori').value,
+      keterangan: document.getElementById('tk-ket').value.trim(), nominal: Number(document.getElementById('tk-nom').value) || 0
+    });
+    showToast('Transaksi dicatat!'); loadView('keuangan');
+  } catch (err) { showToast(errMsg(err), true); }
+  finally { hideLoading(); }
+}
+
+// ================= PENGATURAN =================
+async function renderPengaturan() {
+  const content = document.getElementById('content-area');
+  content.innerHTML = '';
+  showLoading();
+  let users = [];
+  try { const s = await getDocs(collection(db, 'users')); users = s.docs.map(d => ({ uid: d.id, ...d.data() })); }
+  catch (e) { showToast(errMsg(e), true); }
+  hideLoading();
+  content.innerHTML = `
+    <div class="mb-6 fade-in"><h2 class="text-2xl md:text-3xl font-extrabold">Pengaturan</h2><p class="text-slate-500 text-sm">Info toko, akun pengguna, dan migrasi data.</p></div>
+
+    <div class="card p-6 mb-6 fade-in">
+      <h3 class="font-extrabold mb-4 pb-3 border-b border-slate-100"><i class="fas fa-store text-brand-600 mr-2"></i>Informasi Toko (tampil di nota)</h3>
+      <form onsubmit="submitPengaturanToko(event)" class="space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div><label class="lbl">Nama Toko</label><input type="text" id="pt-nama" value="${esc(appSettings.nama_toko)}" class="inp" required></div>
+          <div><label class="lbl">Sub Judul / Alamat</label><input type="text" id="pt-sub" value="${esc(appSettings.subtitle)}" class="inp" required></div>
+          <div><label class="lbl">No. WhatsApp</label><input type="text" id="pt-wa" value="${esc(appSettings.wa)}" class="inp" required></div>
+          <div><label class="lbl">Upload Logo Baru (opsional)</label><input type="file" id="pt-logo-file" accept="image/*" class="inp !p-1.5 text-sm"></div>
+        </div>
+        <div><label class="lbl">Syarat & Ketentuan Servis</label><textarea id="pt-tnc" rows="3" class="inp" required>${esc(appSettings.tnc)}</textarea></div>
+        <button class="btn btn-primary">Simpan Pengaturan</button>
+      </form>
+    </div>
+
+    <div class="card p-6 mb-6 fade-in">
+      <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100"><h3 class="font-extrabold"><i class="fas fa-users text-brand-600 mr-2"></i>Akun Pengguna</h3><button onclick="openUserModal()" class="btn btn-primary !py-2 !text-xs"><i class="fas fa-plus"></i> Tambah</button></div>
+      <div class="space-y-2">${users.map(u => `
+        <div class="flex items-center justify-between bg-slate-50 rounded-xl p-3">
+          <div class="flex items-center gap-3"><div class="w-9 h-9 rounded-full bg-brand-600 text-white flex items-center justify-center font-bold">${esc((u.username || '?').charAt(0).toUpperCase())}</div>
+          <div><div class="font-bold text-sm">${esc(u.username)}</div><div class="text-xs text-slate-500">${esc(u.role)}</div></div></div>
+          ${u.uid !== currentUser.uid ? `<button onclick="hapusUserConfirm('${esc(u.uid)}','${esc(u.username)}')" class="icon-btn text-red-500 hover:bg-red-50"><i class="fas fa-trash"></i></button>` : '<span class="pill bg-brand-100 text-brand-700">Anda</span>'}
+        </div>`).join('')}</div>
+    </div>
+
+    <div class="card p-6 mb-6 fade-in">
+      <h3 class="font-extrabold mb-4 pb-3 border-b border-slate-100"><i class="fas fa-tags text-rose-500 mr-2"></i>Kategori Pengeluaran</h3>
+      <form onsubmit="submitKategori(event)" class="flex flex-wrap gap-2 mb-4">
+        <input type="hidden" id="kt-index" value="-1">
+        <input type="text" id="kt-nama" class="inp !w-auto flex-1 min-w-0" placeholder="Nama kategori" maxlength="40" required>
+        <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk"></i> <span id="kt-label">Tambah</span></button>
+        <button type="button" id="kt-batal" onclick="resetKategori()" class="btn btn-ghost hide">Batal</button>
+      </form>
+      <div id="kt-list" class="space-y-2"></div>
+    </div>
+
+    <div class="card p-6 mb-10 fade-in border-l-4 !border-l-amber-400">
+      <h3 class="font-extrabold mb-1"><i class="fas fa-database text-amber-500 mr-2"></i>Migrasi dari Google Spreadsheet</h3>
+      <p class="text-sm text-slate-500 mb-4">Salin data servis, keuangan, dan pengaturan toko dari Apps Script lama ke Firebase. Aman diulang (data dengan ID sama akan ditimpa, bukan digandakan).</p>
+      <button onclick="importDariSheets()" class="btn bg-amber-500 text-white hover:bg-amber-600"><i class="fas fa-cloud-arrow-down"></i> Impor Data Lama</button>
+      <div id="import-log" class="text-xs text-slate-600 mt-3 whitespace-pre-line font-mono"></div>
+    </div>`;
+  renderKategori();
+}
+
+// ================= KATEGORI PENGELUARAN (CRUD) =================
+const daftarKategori = () => Array.isArray(appSettings.kategori) && appSettings.kategori.length ? appSettings.kategori : ['Sparepart','Listrik','Wifi','Pribadi','Lainnya'];
+const opsiKategori = (jenis) => (jenis === 'Masuk' ? ['Penjualan','Lainnya'] : daftarKategori()).map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
+function renderKategori() {
+  const list = document.getElementById('kt-list'); if (!list) return;
+  list.innerHTML = daftarKategori().map((k, i) => `
+    <div class="flex items-center justify-between gap-3 bg-slate-50 rounded-xl p-3">
+      <span class="font-bold text-sm break-words min-w-0">${esc(k)}</span>
+      <div class="flex gap-1.5 flex-shrink-0">
+        <button onclick="editKategori(${i})" class="icon-btn bg-amber-100 text-amber-700" title="Edit"><i class="fas fa-pen"></i></button>
+        <button onclick="hapusKategori(${i})" class="icon-btn bg-red-100 text-red-600" title="Hapus"><i class="fas fa-trash"></i></button>
+      </div>
+    </div>`).join('');
+}
+function resetKategori() {
+  document.getElementById('kt-index').value = -1;
+  document.getElementById('kt-nama').value = '';
+  document.getElementById('kt-label').innerText = 'Tambah';
+  document.getElementById('kt-batal').classList.add('hide');
+}
+function editKategori(i) {
+  document.getElementById('kt-index').value = i;
+  document.getElementById('kt-nama').value = daftarKategori()[i];
+  document.getElementById('kt-label').innerText = 'Simpan';
+  document.getElementById('kt-batal').classList.remove('hide');
+  document.getElementById('kt-nama').focus();
+}
+async function simpanKategori(kategori, pesan) {
+  showLoading('Menyimpan...');
+  try {
+    await setDoc(doc(db, 'settings', 'toko'), { kategori }, { merge: true });
+    appSettings.kategori = kategori; resetKategori(); renderKategori(); showToast(pesan);
+  } catch (err) { showToast(errMsg(err), true); }
+  finally { hideLoading(); }
+}
+async function submitKategori(e) {
+  e.preventDefault();
+  const nama = document.getElementById('kt-nama').value.trim(); if (!nama) return;
+  const i = Number(document.getElementById('kt-index').value);
+  const list = [...daftarKategori()];
+  if (list.some((k, x) => x !== i && k.toLowerCase() === nama.toLowerCase())) { showToast('Kategori sudah ada.', true); return; }
+  if (i >= 0) list[i] = nama; else list.push(nama);
+  await simpanKategori(list, i >= 0 ? 'Kategori diperbarui!' : 'Kategori ditambahkan!');
+}
+async function hapusKategori(i) {
+  const list = [...daftarKategori()];
+  if (list.length === 1) { showToast('Minimal harus ada satu kategori.', true); return; }
+  if (!(await showConfirmModal('Hapus Kategori?', `Kategori "${list[i]}" dihapus dari pilihan. Transaksi lama tidak berubah.`))) return;
+  list.splice(i, 1);
+  await simpanKategori(list, 'Kategori dihapus!');
+}
+
+async function compressLogo(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onerror = reject;
+    r.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const max = 300, sc = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.src = r.result;
+    };
+    r.readAsDataURL(file);
+  });
+}
+async function submitPengaturanToko(e) {
+  e.preventDefault();
+  showLoading('Menyimpan...');
+  try {
+    const payload = { nama_toko: document.getElementById('pt-nama').value.trim(), subtitle: document.getElementById('pt-sub').value.trim(), wa: document.getElementById('pt-wa').value.trim(), tnc: document.getElementById('pt-tnc').value };
+    const f = document.getElementById('pt-logo-file').files[0];
+    if (f) payload.logo = await compressLogo(f);
+    await setDoc(doc(db, 'settings', 'toko'), payload, { merge: true });
+    appSettings = { ...appSettings, ...payload }; updateLogoUI();
+    showToast('Pengaturan disimpan!'); loadView('dashboard');
+  } catch (err) { showToast(errMsg(err), true); }
+  finally { hideLoading(); }
+}
+
+function openUserModal() { document.getElementById('modal-user').classList.remove('hidden'); document.body.classList.add('modal-open'); }
+function closeUserModal() { document.getElementById('modal-user').classList.add('hidden'); document.body.classList.remove('modal-open'); }
+async function submitUserBaru(e) {
+  e.preventDefault();
+  const username = document.getElementById('nu-username').value.trim().toLowerCase();
+  const pw = document.getElementById('nu-password').value;
+  const role = document.getElementById('nu-role').value;
+  showLoading('Membuat akun...');
+  let app2;
+  try {
+    app2 = initializeApp(firebaseConfig, 'secondary-' + Date.now()); // agar sesi admin tidak terganti
+    const a2 = getAuth(app2);
+    const cred = await createUserWithEmailAndPassword(a2, toEmail(username), pw);
+    await setDoc(doc(db, 'users', cred.user.uid), { username, role });
+    await signOut(a2);
+    showToast('Akun dibuat!'); closeUserModal(); e.target.reset(); renderPengaturan();
+  } catch (err) { showToast(errMsg(err), true); }
+  finally { hideLoading(); }
+}
+async function hapusUserConfirm(uid, name) {
+  if (await showConfirmModal('Hapus Akun?', `Akun "${name}" tidak akan bisa masuk lagi ke aplikasi.`)) {
+    showLoading('Menghapus...');
+    try { await deleteDoc(doc(db, 'users', uid)); showToast('Akun dihapus'); renderPengaturan(); }
+    catch (err) { showToast(errMsg(err), true); } finally { hideLoading(); }
+  }
+}
+
+// ================= MIGRASI DARI SPREADSHEET =================
+async function gasCall(action, data = {}) {
+  const r = await fetch(OLD_GAS_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `action=${action}&data=${encodeURIComponent(JSON.stringify(data))}` });
+  return r.json();
+}
+async function commitChunks(ops) {
+  for (let i = 0; i < ops.length; i += 400) {
+    const b = writeBatch(db);
+    ops.slice(i, i + 400).forEach(fn => fn(b));
+    await b.commit();
+  }
+}
+async function importDariSheets() {
+  const log = document.getElementById('import-log');
+  const say = (t) => { log.innerText += t + '\n'; };
+  log.innerText = '';
+  if (!(await showConfirmModal('Impor Data Lama?', 'Data dari Google Spreadsheet akan disalin ke Firebase.', 'Ya, Impor'))) return;
+  showLoading('Mengimpor...');
+  try {
+    say('Mengambil data dari Spreadsheet...');
+    const [rs, rk, rp] = await Promise.all([gasCall('getServis'), gasCall('getKeuangan'), gasCall('getPengaturan')]);
+    if (!rs.success) throw new Error('Gagal ambil servis: ' + rs.message);
+    if (!rk.success) throw new Error('Gagal ambil keuangan: ' + rk.message);
+
+    const safeId = (x) => String(x).replace(/\//g, '-');
+    const sOps = rs.data.map(s => (b) => b.set(doc(db, 'servis', safeId(s.id)), {
+      tgl: s.tgl || '', pelanggan: s.pelanggan || '', wa: String(s.wa || ''), perangkat: s.perangkat || '', model: s.model || '', keluhan: s.keluhan || '',
+      estimasi: Number(s.estimasi) || 0, biayaAkhir: Number(s.biayaAkhir) || 0, status: s.status || 'Antrean',
+      totalDibayar: Number(s.totalDibayar) || 0, tglSelesai: s.tglSelesai || '', dibuatOleh: 'import'
+    }));
+    await commitChunks(sOps); say(`✓ ${sOps.length} data servis diimpor`);
+
+    const kOps = rk.data.map((k, i) => (b) => b.set(doc(db, 'keuangan', 'imp-' + safeId(k.id || i)), {
+      tgl: k.tgl || '', jenis: k.jenis === 'Masuk' ? 'Masuk' : 'Keluar', kategori: k.kategori || 'Lainnya', keterangan: k.keterangan || '', nominal: Number(k.nominal) || 0
+    }));
+    await commitChunks(kOps); say(`✓ ${kOps.length} transaksi keuangan diimpor`);
+
+    if (rp.success && rp.data) {
+      await setDoc(doc(db, 'settings', 'toko'), rp.data, { merge: true });
+      appSettings = { ...appSettings, ...rp.data }; updateLogoUI(); say('✓ Pengaturan toko diimpor');
+    }
+    say('Selesai. Anda bisa menonaktifkan Apps Script lama.');
+    showToast('Impor selesai!');
+  } catch (err) { console.error(err); say('✗ ' + errMsg(err)); showToast('Impor gagal', true); }
+  finally { hideLoading(); }
+}
+
+// ================= HAPUS =================
+let confirmResolve = null;
+function showConfirmModal(title, message, okText = 'Ya, Hapus') {
+  document.getElementById('confirm-title').innerText = title;
+  document.getElementById('confirm-msg').innerText = message;
+  document.querySelector('#modal-confirm .btn-danger').innerText = okText;
+  document.getElementById('modal-confirm').classList.remove('hidden');
+  document.body.classList.add('modal-open');
+  return new Promise(r => { confirmResolve = r; });
+}
+function closeConfirmModal(result) {
+  document.getElementById('modal-confirm').classList.add('hidden');
+  document.body.classList.remove('modal-open');
+  if (confirmResolve) { confirmResolve(result); confirmResolve = null; }
+}
+async function hapusServisConfirm(id) {
+  if (await showConfirmModal('Hapus Data Servis?', `Yakin menghapus nota ${id}? Transaksi pembayaran terkait juga ikut dihapus.`)) {
+    showLoading('Menghapus...');
+    try {
+      const rel = await getDocs(query(collection(db, 'keuangan'), where('servisId', '==', id)));
+      const b = writeBatch(db);
+      rel.forEach(d => b.delete(d.ref));
+      b.delete(doc(db, 'servis', id));
+      await b.commit();
+      showToast('Data dihapus!'); loadView('daftar');
+    } catch (err) { showToast(errMsg(err), true); } finally { hideLoading(); }
+  }
+}
+async function hapusKeuanganConfirm(id) {
+  if (await showConfirmModal('Hapus Transaksi?', 'Saldo akhir akan menyesuaikan otomatis.')) {
+    showLoading('Menghapus...');
+    try { await deleteDoc(doc(db, 'keuangan', id)); showToast('Transaksi dihapus!'); loadView('keuangan'); }
+    catch (err) { showToast(errMsg(err), true); } finally { hideLoading(); }
+  }
+}
+
+// ================= CETAK NOTA =================
+function cetakNotaForm(id, d) { executeCetak({ id, tgl: d.tanggal, pelanggan: d.pelanggan, wa: d.wa, perangkat: d.perangkat, model: d.model, keluhan: d.keluhan, estimasi: d.estimasi, biayaAkhir: 0, status: 'Antrean', totalDibayar: d.dp || 0 }); }
+function cetakNota(id) { const d = cacheServis.find(x => x.id === id); if (d) executeCetak(d); }
+// Membuat isi HTML nota (dipakai untuk cetak dan untuk bagikan sebagai gambar)
+function buildNotaHTML(data) {
+  const total = Number(data.biayaAkhir) > 0 ? Number(data.biayaAkhir) : Number(data.estimasi) || 0;
+  const dibayar = Number(data.totalDibayar) || 0;
+  const sisa = Math.max(total - dibayar, 0);
+  const selesai = data.status === 'Selesai' || data.status === 'Diambil';
+  const judul = selesai ? 'NOTA SERVIS' : 'TANDA TERIMA SERVIS';
+  const statusTxt = data.status === 'Batal' ? 'DIBATALKAN' : (selesai && sisa <= 0) ? 'LUNAS' : (dibayar > 0 || selesai) ? 'BELUM LUNAS' : 'BELUM DIBAYAR';
+  const logo = appSettings.logo ? `<td style="width:62px;vertical-align:middle;padding:0 10px 0 0;"><img src="${appSettings.logo}" style="max-width:52px;max-height:52px;"></td>` : '';
+  const tabel = 'width:100%;border-collapse:collapse;table-layout:fixed;';
+  const judulBagian = (t) => `<div style="font-size:9px;font-weight:800;color:#4f46e5;margin:9px 0 3px;">${t}</div>`;
+  const baris = (label, isi) => `<tr><td style="width:82px;padding:2px 0;vertical-align:top;color:#555;">${label}</td><td style="padding:2px 0;vertical-align:top;font-weight:600;word-wrap:break-word;">${isi}</td></tr>`;
+  const uang = (label, nilai) => `<tr><td style="padding:3px 8px;">${label}</td><td style="padding:3px 8px;text-align:right;font-weight:600;">${nilai}</td></tr>`;
+  return `
+    <div style="font-family:'Montserrat',sans-serif;color:#111;width:100%;font-size:11px;line-height:1.4;">
+      <table style="width:100%;border-collapse:collapse;"><tr>
+        ${logo}
+        <td style="vertical-align:middle;">
+          <div style="font-size:20px;font-weight:800;color:#1e1b4b;line-height:1.2;">${esc(appSettings.nama_toko)}</div>
+          <div style="font-size:10px;color:#444;">${esc(appSettings.subtitle)}</div>
+          <div style="font-size:10px;color:#444;">Telp/WA: ${esc(appSettings.wa)}</div>
+        </td>
+      </tr></table>
+      <div style="border-top:3px solid #000;border-bottom:1px solid #000;height:3px;margin:8px 0;"></div>
+
+      <table style="${tabel}"><tr>
+        <td style="vertical-align:top;">
+          <div style="font-size:12px;font-weight:800;">${judul}</div>
+          <div style="font-size:10px;color:#555;">${formatTanggalCetak(data.tgl)}</div>
+          <div style="font-size:10px;color:#555;">Kasir: ${esc(currentUser ? currentUser.username : 'admin')}</div>
+        </td>
+        <td style="vertical-align:top;text-align:right;width:42%;">
+          <div style="font-size:9px;color:#555;">No. Nota</div>
+          <div style="font-size:12px;font-weight:800;color:#4f46e5;">${esc(data.id)}</div>
+        </td>
+      </tr></table>
+
+      ${judulBagian('PELANGGAN')}
+      <table style="${tabel}border-top:1px solid #000;">
+        ${baris('Nama', esc(data.pelanggan))}
+        ${baris('WhatsApp', esc(data.wa))}
+      </table>
+
+      ${judulBagian('PERANGKAT')}
+      <table style="${tabel}border-top:1px solid #000;">
+        ${baris('Perangkat', `${esc(data.perangkat)} ${esc(data.model)}`)}
+        ${baris('Keluhan', esc(data.keluhan))}
+        ${baris('Status', esc(data.status))}
+      </table>
+
+      ${judulBagian('RINCIAN BIAYA')}
+      <table style="${tabel}border:1px solid #000;">
+        ${uang(selesai ? 'Total Biaya' : 'Estimasi Biaya', formatRp(total))}
+        ${uang('Telah Dibayar', formatRp(dibayar))}
+        <tr style="background:#eef2ff;font-size:13px;"><td style="padding:6px 8px;font-weight:800;border-top:1px solid #000;">Sisa Tagihan</td><td style="padding:6px 8px;text-align:right;font-weight:800;border-top:1px solid #000;">${formatRp(sisa)}</td></tr>
+      </table>
+      <div style="margin-top:7px;text-align:center;border:1.5px dashed #000;padding:4px;font-weight:800;font-size:12px;">${statusTxt}</div>
+
+      <div style="margin-top:8px;border-top:1px solid #000;padding-top:5px;">
+        <div style="font-size:9px;font-weight:800;">SYARAT & KETENTUAN</div>
+        <div style="font-size:9px;color:#555;white-space:pre-line;">${esc(appSettings.tnc)}</div>
+      </div>
+      <div style="text-align:center;margin-top:7px;font-size:10px;font-weight:800;color:#4f46e5;">Terima kasih atas kepercayaan Anda</div>
+    </div>`;
+}
+function executeCetak(data) {
+  const pa = document.getElementById('print-area');
+  pa.innerHTML = buildNotaHTML(data);
+  pa.classList.remove('hide');
+  setTimeout(() => { window.print(); setTimeout(() => pa.classList.add('hide'), 1000); }, 300);
+}
+
+// ----- BAGIKAN NOTA SEBAGAI GAMBAR -----
+let shareState = { blob: null, file: null, url: '', data: null };
+
+// Langkah 1: buat gambar nota lalu tampilkan pratinjau (tombol bagikan ditekan setelahnya agar lolos izin browser)
+async function bagikanNota(id) {
+  const d = cacheServis.find(x => x.id === id); if (!d) return;
+  if (typeof html2canvas === 'undefined') { showToast('Pustaka gambar belum termuat. Periksa koneksi internet.', true); return; }
+  showLoading('Membuat gambar nota...');
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:400px;padding:20px;background:#fff;color:#000;';
+  holder.innerHTML = buildNotaHTML(d);
+  document.body.appendChild(holder);
+  try {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const canvas = await html2canvas(holder, { scale: 3, backgroundColor: '#ffffff', useCORS: true, onclone: (d) => { const st = d.createElement('style'); st.textContent = 'img{display:inline-block}'; d.head.appendChild(st); } });
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    if (!blob) throw new Error('Gagal membuat gambar.');
+    if (shareState.url) URL.revokeObjectURL(shareState.url);
+    shareState = { blob, file: new File([blob], `Nota-${d.id}.png`, { type: 'image/png' }), url: URL.createObjectURL(blob), data: d };
+    document.getElementById('share-img').src = shareState.url;
+    document.getElementById('modal-share').classList.remove('hidden');
+    document.body.classList.add('modal-open');
+  } catch (err) { console.error(err); showToast(errMsg(err), true); }
+  finally { holder.remove(); hideLoading(); }
+}
+function closeShareModal() {
+  document.getElementById('modal-share').classList.add('hidden');
+  document.body.classList.remove('modal-open');
+}
+// Langkah 2a: menu bagikan bawaan HP (pilih WhatsApp) - gambar terlampir
+async function shareNotaFile() {
+  const { file } = shareState; if (!file) return;
+  // Hanya kirim file: tambahan title/text membuat sebagian HP gagal melampirkan gambar
+  if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; }
+    catch (e) { if (e.name === 'AbortError') return; console.error(e); }
+  }
+  // Jangan unduh otomatis: di HP itu membuka penampil gambar dan bentrok dengan WhatsApp
+  showToast('Browser ini tidak bisa membagikan gambar. Pakai Kirim Nota sebagai Teks, atau buka di Chrome.', true);
+}
+function bukaChatWA(pesan) {
+  const { data } = shareState; if (!data) return;
+  const num = String(data.wa || '').replace(/\D/g, '').replace(/^0/, '62').replace(/^8/, '628');
+  const teks = `Halo ${data.pelanggan}, berikut nota servis ${data.id} (${data.perangkat} ${data.model}).`;
+  const url = `https://wa.me/${num}?text=${encodeURIComponent(teks)}`;
+  showToast(pesan);
+  if (!window.open(url, '_blank')) window.location.href = url; // popup diblokir
+}
+// Langkah 2b: salin gambar DULU (harus selesai sebelum pindah ke WhatsApp), lalu buka chat
+async function chatPelangganWA() {
+  const { blob } = shareState; if (!blob) return;
+  let copied = false;
+  try {
+    if (navigator.clipboard && window.ClipboardItem) {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      copied = true;
+    }
+  } catch (e) { console.warn(e); }
+  bukaChatWA(copied ? 'Gambar disalin. Tempel (paste) di chat WhatsApp.' : 'Chat dibuka. Gambar belum tersalin: unduh dulu, lalu lampirkan.');
+}
+// Nota berupa teks ke nomor pelanggan: tidak butuh fitur bagikan file, jadi bisa dipakai di APK
+function kirimNotaTeks() {
+  const d = shareState.data; if (!d) return;
+  const total = Number(d.biayaAkhir) > 0 ? Number(d.biayaAkhir) : Number(d.estimasi) || 0;
+  const dibayar = Number(d.totalDibayar) || 0;
+  const selesai = ['Selesai','Diambil'].includes(d.status);
+  const teks = [
+    `*${appSettings.nama_toko}*`, appSettings.subtitle, `Telp/WA: ${appSettings.wa}`, '',
+    `No. Nota : ${d.id}`, `Tanggal : ${formatTanggalCetak(d.tgl)}`, `Pelanggan : ${d.pelanggan}`,
+    `Perangkat : ${d.perangkat} ${d.model}`, `Keluhan : ${d.keluhan}`, `Status : ${d.status}`, '',
+    `${selesai ? 'Total Biaya' : 'Estimasi'} : ${formatRp(total)}`,
+    `Dibayar : ${formatRp(dibayar)}`, `Sisa Tagihan : ${formatRp(Math.max(total - dibayar, 0))}`, '',
+    appSettings.tnc
+  ].join('\n');
+  const num = String(d.wa || '').replace(/\D/g, '').replace(/^0/, '62').replace(/^8/, '628');
+  const url = `https://wa.me/${num}?text=${encodeURIComponent(teks)}`;
+  if (!window.open(url, '_blank')) window.location.href = url;
+}
+// Langkah 2c: unduh gambar
+function unduhNota() {
+  const { file, url } = shareState; if (!file) return;
+  const a = document.createElement('a');
+  a.href = url; a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  showToast('Gambar nota diunduh.');
+}
+
+// Ekspos fungsi untuk atribut onclick/onsubmit di HTML
+Object.assign(window, {
+  opsiKategori,
+  handleLogin, handleSetupAdmin, doLogout, loadView, hideLoading, filterServis, setStatusFilter,
+  openUpdateStatus, closeModal, submitUpdateStatus, submitServisBaru, submitKeuangan, submitPengaturanToko,
+  openUserModal, closeUserModal, submitUserBaru, hapusUserConfirm, importDariSheets,
+  closeConfirmModal, hapusServisConfirm, hapusKeuanganConfirm, cetakNota, bagikanNota, closeShareModal, shareNotaFile, chatPelangganWA, unduhNota, kirimNotaTeks,
+  submitKategori, editKategori, hapusKategori, resetKategori
+});
+</script>
+</body>
+</html>
